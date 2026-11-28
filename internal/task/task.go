@@ -10,40 +10,47 @@ import (
 // type of task that should be done
 type TaskType int
 
-const(
-	TaskTypeAsk	= iota
+const (
+	TaskTypeAsk = iota
 	TaskTypeClear
 	TaskTypeClearAsk
 	TaskTypeCompress
 )
-
 
 type ImageInput struct {
 	Base64Image string
 	MimeType    string
 }
 
+// FileInput describes an artifact that was stored for this prompt. Token is
+// the on-disk filename and the id used in download links and file_download.
+type FileInput struct {
+	Token    string 
+	Filename string 
+	Size     int64
+}
+
 type Prompt struct {
-	Text string
+	Text   string
 	Images []ImageInput
+	Files  []FileInput
 }
 
 // task represents a single queued unit of work
 type Task struct {
-	ParentCtx    context.Context
-	Timeout      time.Duration
-	Prompts      []Prompt
-	Tasktype     TaskType
-	ResultCh     chan TaskResult
+	ParentCtx context.Context
+	Timeout   time.Duration
+	Prompts   []Prompt
+	Tasktype  TaskType
+	ResultCh  chan TaskResult
 }
 
-
 func TaskAskSimple(prompt string, timeout time.Duration) Task {
-	return Task{Prompts: []Prompt{ { Text: prompt, Images: nil }}, Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeAsk}
+	return Task{Prompts: []Prompt{{Text: prompt, Images: nil}}, Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeAsk}
 }
 
 func TaskAskSingle(promt Prompt, timeout time.Duration) Task {
-	return Task{Prompts: []Prompt{ promt }, Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeAsk}
+	return Task{Prompts: []Prompt{promt}, Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeAsk}
 }
 
 func TaskClearAskMultiple(promts []Prompt, timeout time.Duration) Task {
@@ -61,6 +68,6 @@ func TaskCompression(timeout time.Duration) Task {
 // result returned by submitTask
 type TaskResult struct {
 	Interrupted bool
-	Response *history.History
-	Err      error
+	Response    *history.History
+	Err         error
 }

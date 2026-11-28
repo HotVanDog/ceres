@@ -91,17 +91,40 @@ function reloadChat() {
   else connect();
 }
 
+async function handleMessageResponse(response, showResult) {
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (response.status !== 204) {
+    const data = await response.json();
+    if (data.image_mode !== undefined) imageMode = data.image_mode !== false;
+    if (data.command_result && showResult) appendCommandResult(data.command_result);
+  }
+}
+
 async function postText(text, images, showResult) {
   const response = await fetch("/api/message", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, agent: selectedAgent, images: images || [] }),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  if (response.status !== 204) {
-    const data = await response.json();
-    if (data.command_result && showResult) appendCommandResult(data.command_result);
-  }
+  await handleMessageResponse(response, showResult);
+}
+
+// One request carries text, images and files so they land in a single user
+// entry. Images are still bounded in memory; files are streamed to artifacts.
+async function postMessageWithAttachments(text, images, files, showResult) {
+  const form = new FormData();
+  form.append("text", text);
+  images.forEach((img, index) => {
+    const blob = base64ToBlob(img.base64, img.mime_type || "image/png");
+    form.append("image", blob, imageFilename(img));
+  });
+  files.forEach((file) => form.append("file", file, file.name));
+
+  const response = await fetch(`/api/message?agent=${encodeURIComponent(selectedAgent || "")}`, {
+    method: "POST",
+    body: form,
+  });
+  await handleMessageResponse(response, showResult);
 }
 
 async function pollStatus() {
@@ -111,6 +134,7 @@ async function pollStatus() {
     const response = await fetch("/api/status?agent=" + encodeURIComponent(name));
     if (!response.ok) return;
     const data = await response.json();
+    imageMode = data.image_mode !== false;
     setTokenCount(data.tokens || 0);
     if (!sending) {
       if (data.compressing) setWorkingState("compressing");
@@ -159,20 +183,27 @@ async function loadAgents() {
 async function sendMessage() {
   const text = promptEl.value.trim();
   const images = stagedImages.slice();
-  if ((!text && images.length === 0) || sending) return;
+  const files = stagedFiles.slice();
+  if ((!text && images.length === 0 && files.length === 0) || sending) return;
 
+  // The user's own entry arrives over the socket; scroll down once when the
+  // first token of this turn is rendered, even if the chat was scrolled up.
+  pendingOwnScroll = true;
   sending = true;
   setWorkingState("busy");
   promptEl.value = "";
   promptEl.style.height = "auto";
   composer.classList.remove("expanded");
   stagedImages = [];
-  renderStagedImages();
+  stagedFiles = [];
+  renderStagedAttachments();
   if (commandAC) commandAC.update();
 
   try {
-    await postText(text, images, true);
+    if (images.length || files.length) await postMessageWithAttachments(text, images, files, true);
+    else await postText(text, [], true);
   } catch (err) {
+    pendingOwnScroll = false;
     showError(`Could not send message: ${err.message}`);
   } finally {
     sending = false;

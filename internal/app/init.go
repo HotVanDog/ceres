@@ -134,6 +134,8 @@ func registerInternalTools() {
 	tool.Register(tools.NewDiscordMsgTool())
 	tool.Register(tools.NewExecuteCodeTool())
 	tool.Register(tools.NewFileStrReplaceTool())
+	tool.Register(tools.NewFileAttachTool())
+	tool.Register(tools.NewFileDownloadTool())
 	tool.Register(tools.NewFileInsertTool())
 	tool.Register(tools.NewFileReadTool())
 	tool.Register(tools.NewGetTimeTool())
@@ -156,6 +158,7 @@ func registerInternalPlatforms() {
 
 func registerInternalCommands() {
 	command.Register(commands.NewHelpCommand())
+	command.Register(commands.NewImageModeCommand())
 	command.Register(commands.NewClearCommand())
 	command.Register(commands.NewCompressCommand())
 	command.Register(commands.NewInterruptCommand())

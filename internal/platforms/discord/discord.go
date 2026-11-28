@@ -23,6 +23,9 @@ type Discord struct {
 	agentName      string
 	userID         string
 	messageTimeout time.Duration
+	// maxFileSize caps artifacts that are sent back as native Discord files,
+	// mirroring the discord_msg tool's upload limit.
+	maxFileSize int64
 
 	// agents are the agents this platform may choose from; selectedAgentName
 	// is the agent currently chosen for this Discord DM.
@@ -47,6 +50,7 @@ func NewDiscord() *Discord {
 	userID := config.ReadEntry(cfg, "discord.user_id", "<id>")
 
 	messageTimeout := config.ReadEntry(cfg, "discord.message_timeout", time.Minute*60)
+	maxFileSize := config.ReadEntry(cfg, "tool_settings.discord.max_file_size_kb", int64(8192)) * 1024
 
 	stopCtx, stopCancel := context.WithCancel(context.Background())
 
@@ -62,6 +66,7 @@ func NewDiscord() *Discord {
 		agentName:      agentName,
 		userID:         userID,
 		messageTimeout: messageTimeout,
+		maxFileSize:    maxFileSize,
 	}
 }
 

@@ -132,7 +132,8 @@ function selectAgent(name) {
   finalizeStream();
   resetToolBlocks();
   stagedImages = [];
-  renderStagedImages();
+  stagedFiles = [];
+  renderStagedAttachments();
   chatInner.replaceChildren();
   setTokenCount(0);
   updateWordCount();

@@ -195,14 +195,17 @@ func (t *DiscordMsgTool) sendMessageWithFiles(ctx context.Context, containerName
 func (t *DiscordMsgTool) readFilesFromContainer(ctx context.Context, containerName string, paths []string) ([]*discordgo.File, error) {
 	files := make([]*discordgo.File, 0, len(paths))
 	for _, path := range paths {
-		data, _, err := readFileFromContainer(ctx, containerName, t.timeout, t.maxFileSize, path)
+		var buf bytes.Buffer
+		readCtx, cancel := context.WithTimeout(ctx, t.timeout+2*killAfterBuffer)
+		_, err := streamFileFromContainer(readCtx, containerName, path, &buf, t.maxFileSize)
+		cancel()
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %q: %w", path, err)
 		}
 
 		files = append(files, &discordgo.File{
 			Name:   filepath.Base(path),
-			Reader: bytes.NewReader(data),
+			Reader: bytes.NewReader(buf.Bytes()),
 		})
 	}
 	return files, nil

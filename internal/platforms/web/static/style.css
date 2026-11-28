@@ -502,8 +502,11 @@ button { color: inherit; }
 .msg-row.agent .md-content h1, .msg-row.agent .md-content h2, .msg-row.agent .md-content h3, .msg-row.agent .md-content table { font-family: var(--font-ui); }
 
 /* User message: dark bubble on the right */
-.user-col { max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 1 auto; }
+/* The column spans the full chat area so attachments can use all of it. The
+   text bubble keeps its old 78% cap and stays right-aligned. */
+.user-col { width: 100%; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 1 auto; }
 .user-bubble {
+  max-width: 78%;
   padding: 12px 18px; border-radius: var(--r-2);
   background: var(--bg-panel); color: var(--text-primary);
   font-family: var(--font-ui); font-size: var(--fs-prose); line-height: 1.6;
@@ -531,7 +534,7 @@ button { color: inherit; }
 .tool-summary .tool-label { min-width: 0; overflow-wrap: anywhere; }
 .tool-status { margin-left: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
 .tool-status.done { color: var(--blue-bright); }
-.tool-body { padding: 0 14px 14px; border-top: 1px solid var(--border-subtle); }
+.tool-body { padding: 12px 14px 14px; border-top: 1px solid var(--border-subtle); }
 .tool-call-group + .tool-call-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .tool-call-label-name { font-weight: 500; color: var(--text-secondary); }
 .tool-split { display: flex; align-items: center; gap: 8px; margin: 10px 2px 8px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1; }
@@ -544,8 +547,34 @@ button { color: inherit; }
   display: block; width: var(--image-size); height: var(--image-size); max-width: 100%;
   object-fit: cover; object-position: top left; cursor: zoom-in; border-radius: var(--r-2);
 }
-.user-images { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 100%; margin-bottom: 4px; }
+.user-images { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; max-width: 100%; margin-bottom: 4px; }
 .user-image { display: block; max-width: 100%; }
+.user-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; width: 100%; max-width: 100%; margin-bottom: 4px; }
+/* Compact chat download card: a little breathing room around the icon, but
+   less than the wide transparent margins of the original 512x512 SVG. */
+.file-link {
+  display: inline-flex; align-items: stretch;
+  max-width: 100%; padding: 0;
+  border: 0; border-radius: var(--r-2);
+  background: var(--bg-panel); color: var(--text-primary);
+  font-family: var(--font-code); font-size: 15px;
+  text-decoration: none; overflow: hidden;
+}
+.file-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 56px; min-height: 70px; padding: 11px;
+  color: var(--gold);
+}
+.file-icon svg { display: block; width: 100%; height: 100%; }
+.file-info {
+  display: flex; flex-direction: column; justify-content: center;
+  align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 8px 12px 8px 0; overflow-wrap: anywhere;
+}
+.file-size { color: var(--text-muted); font-size: 14px; }
+/* Same panel background as the user bubble, no border. On hover lay the same
+   subtle white tint over it that the copy and action buttons use. */
+.file-link:hover { background-image: linear-gradient(var(--bg-active), var(--bg-active)); }
 .msg-error { align-self: center; max-width: 90%; padding: 12px 16px; border-radius: var(--r-2); border: 1px solid var(--border-strong); border-left: 2px solid var(--text-secondary); background: var(--bg-panel); color: var(--text-primary); font-size: var(--fs-ui); text-align: center; }
 
 /* =====================================================================
@@ -618,7 +647,7 @@ button { color: inherit; }
   box-shadow: 0 12px 32px rgba(0,0,0,0.6);
 }
 .cmd-popup.hidden { display: none; }
-.cmd-item { display: flex; align-items: baseline; gap: 12px; padding: 8px 12px; border-radius: var(--r-2); cursor: pointer; font-size: var(--fs-sm); line-height: 1.5; }
+.cmd-item { display: flex; align-items: baseline; gap: 12px; padding: 8px 12px; border-radius: var(--r-2); cursor: pointer; font-size: var(--fs-ui); line-height: 1.5; }
 .cmd-item:hover, .cmd-item.active { background: var(--bg-active); color: var(--text-primary); }
 .cmd-name { font-family: var(--font-mono); flex-shrink: 0; }
 .cmd-desc { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -632,10 +661,31 @@ button { color: inherit; }
 }
 .composer:focus-within { border-color: var(--blue-border); }
 
-.attachment-previews { order: 0; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 2px; }
+.attachment-previews { order: 0; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 2px; }
 .attachment-previews.hidden { display: none; }
 .attachment-preview { position: relative; width: 154px; height: 154px; border-radius: var(--r-2); border: 1px solid var(--border-strong); background: var(--bg-sidebar); }
 .attachment-thumb { display: block; width: 100%; height: 100%; border-radius: var(--r-2); object-fit: cover; object-position: top left; }
+/* Same dimensions as the chat download button, so preview and history match.
+   No overflow:hidden here – the remove X sits partly outside the card. */
+.attachment-file {
+  position: relative; display: inline-flex; align-items: stretch;
+  max-width: 100%; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: var(--r-2);
+  background: var(--bg-panel); color: var(--text-primary);
+  font-family: var(--font-code); font-size: 15px;
+}
+.attachment-file-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 56px; min-height: 70px; padding: 11px;
+  color: var(--gold);
+}
+.attachment-file-icon svg { display: block; width: 100%; height: 100%; }
+.attachment-file-info {
+  display: flex; flex-direction: column; justify-content: center;
+  align-items: flex-start; gap: 2px; min-width: 0; padding: 8px 12px 8px 0;
+}
+.attachment-file-name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-file-size { font-size: 14px; color: var(--text-muted); }
 .composer .attachment-remove {
   position: absolute; top: -9px; right: -9px;
   width: 26px; height: 26px; min-height: 0; padding: 0;
@@ -644,7 +694,8 @@ button { color: inherit; }
   background: var(--bg-elevated); color: var(--text-primary); cursor: pointer;
 }
 .composer .attachment-remove svg { display: block; width: 14px; height: 14px; }
-.composer .attachment-remove:hover { background: var(--blue); color: var(--text-primary); }
+/* Same subtle white tint as the file buttons, not the blue accent. */
+.composer .attachment-remove:hover { background-image: linear-gradient(var(--bg-active), var(--bg-active)); color: var(--text-primary); }
 
 /* Prompt text is as large as the generated text. */
 .composer textarea {
@@ -720,12 +771,6 @@ button { color: inherit; }
 /* Touch devices: minimum 44px touch targets. */
 @media (pointer: coarse) {
   .icon-btn, .action-btn, .composer .attach-btn, .composer #send-btn { min-height: 44px; min-width: 44px; }
-}
-
-/* Hover-reveal for timestamps (always visible on touch). */
-@media (hover: hover) {
-  .msg-time, .user-time { opacity: 0; transition: opacity 0.15s; }
-  .msg-row:hover .msg-time, .msg-row:hover .user-time { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

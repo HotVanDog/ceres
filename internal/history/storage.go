@@ -11,8 +11,8 @@ import (
 )
 
 // The chat history is stored as one row per entry in history_entries. Nested
-// values (reasoning, tool calls/results, images) keep their JSON shape in their
-// own column; the history-wide token count lives in history_meta.
+// values (reasoning, tool calls/results, images, files) keep their JSON shape
+// in their own column; the history-wide token count lives in history_meta.
 const (
 	entriesSchema = `
 CREATE TABLE IF NOT EXISTS history_entries (
@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS history_entries (
 	tool_call   TEXT,   -- JSON of ToolCall, nullable
 	tool_result TEXT,   -- JSON of ToolResult, nullable
 	images      TEXT,   -- JSON of []Image, nullable
+	files       TEXT,   -- JSON of []File, nullable
 	timestamp   INTEGER NOT NULL DEFAULT 0
 );`
 
@@ -34,11 +35,11 @@ CREATE TABLE IF NOT EXISTS history_meta (
 
 	entriesInsert = `
 INSERT INTO history_entries
-	(seq, type, text, reasoning, tool_call, tool_result, images, timestamp)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	(seq, type, text, reasoning, tool_call, tool_result, images, files, timestamp)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	entriesSelect = `
-SELECT seq, type, text, reasoning, tool_call, tool_result, images, timestamp
+SELECT seq, type, text, reasoning, tool_call, tool_result, images, files, timestamp
 FROM history_entries ORDER BY seq`
 
 	metaUpsert = `
@@ -189,10 +190,14 @@ func saveHistory(tx *sql.Tx, h History) error {
 		if err != nil {
 			return err
 		}
+		files, err := optionalJSON(entry.Files, len(entry.Files) > 0)
+		if err != nil {
+			return err
+		}
 
 		if _, err := stmt.Exec(
 			i, entry.Type, nullString(entry.Text),
-			reasoning, call, result, images, entry.Timestamp,
+			reasoning, call, result, images, files, entry.Timestamp,
 		); err != nil {
 			return err
 		}
@@ -216,12 +221,12 @@ func loadEntries(db *sql.DB) ([]Entry, error) {
 	entries := make([]Entry, 0)
 	for rows.Next() {
 		var (
-			seq                                   int64
-			typeValue                             int64
-			text, reasoning, call, result, images sql.NullString
-			timestamp                             int64
+			seq                                          int64
+			typeValue                                    int64
+			text, reasoning, call, result, images, files sql.NullString
+			timestamp                                    int64
 		)
-		if err := rows.Scan(&seq, &typeValue, &text, &reasoning, &call, &result, &images, &timestamp); err != nil {
+		if err := rows.Scan(&seq, &typeValue, &text, &reasoning, &call, &result, &images, &files, &timestamp); err != nil {
 			return nil, err
 		}
 
@@ -236,6 +241,9 @@ func loadEntries(db *sql.DB) ([]Entry, error) {
 			return nil, err
 		}
 		if err := decodeField(images, &entry.Images); err != nil {
+			return nil, err
+		}
+		if err := decodeField(files, &entry.Files); err != nil {
 			return nil, err
 		}
 		entries = append(entries, entry)

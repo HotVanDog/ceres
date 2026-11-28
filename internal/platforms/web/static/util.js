@@ -44,9 +44,18 @@ const MAX_RECONNECT_ATTEMPTS = 3;
 let reconnectAttempts = 0;
 let workingState = "idle";
 let commandAC = null;
+// Mirrors the selected agent's ImageMode, updated by pollStatus(). It decides
+// whether picked images are staged as images or as artifact files.
+let imageMode = true;
+// Set when the user sends a message. The first token that arrives scrolls the
+// chat down once so their own message is visible, then the flag is consumed.
+let pendingOwnScroll = false;
 
-// Images picked in the file dialog wait here until the message is sent.
+// Attachments picked in the file dialog wait here until the message is sent.
+// Images stay as base64 for history; other files stay as File objects and are
+// streamed to the artifact store when the message is submitted.
 let stagedImages = [];
+let stagedFiles = [];
 
 // Streaming state (one message at a time).
 let streamBubble = null;
@@ -59,9 +68,28 @@ let renderFrame = 0;
 const toolBlocks = new Map();
 let lastToolBlock = null;
 
-// history.Entry.Type values (see internal/history/entry.go)
-const ENTRY = { 0: "user", 1: "assistant", 2: "reasoning", 3: "tool_call", 4: "tool_result", 5: "image" };
-const TEXT_TYPES = new Set([0, 1, 2]);
+// history.Entry.Type values (see internal/history/entry.go). Attached images
+// and files live on the user entry itself, there are no separate entry types.
+const ENTRY_TYPE = Object.freeze({
+  USER: 0,
+  ASSISTANT: 1,
+  REASONING: 2,
+  TOOL_CALL: 3,
+  TOOL_RESULT: 4,
+});
+
+const ENTRY = {
+  [ENTRY_TYPE.USER]: "user",
+  [ENTRY_TYPE.ASSISTANT]: "assistant",
+  [ENTRY_TYPE.REASONING]: "reasoning",
+  [ENTRY_TYPE.TOOL_CALL]: "tool_call",
+  [ENTRY_TYPE.TOOL_RESULT]: "tool_result",
+};
+const TEXT_TYPES = new Set([ENTRY_TYPE.USER, ENTRY_TYPE.ASSISTANT, ENTRY_TYPE.REASONING]);
+
+function hasImages(entry) { return Array.isArray(entry?.images) && entry.images.length > 0; }
+function hasFiles(entry) { return Array.isArray(entry?.files) && entry.files.length > 0; }
+function hasAttachments(entry) { return hasImages(entry) || hasFiles(entry); }
 
 const ACCENTS = ["moon"];
 
@@ -69,6 +97,13 @@ const ACCENTS = ["moon"];
 // Explicit size attributes keep icons small during the brief moment before
 // style.css applies; CSS still overrides them for the various icon contexts.
 const svgIcon = (body) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+// Document icon for artifact download links and upload previews: a page with
+// a folded corner, text lines and a small image motif. Colours use
+// currentColor so the icon picks up the gold accent in every context. The
+// viewBox is cropped to the artwork so there is no transparent margin inside
+// the icon box (which otherwise looks like empty space before the file).
+const FILE_ICON_SVG = `<svg width="24" height="24" viewBox="98 34 316 444" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M144 48H312L400 136V432a32 32 0 0 1-32 32H144a32 32 0 0 1-32-32V80a32 32 0 0 1 32-32Z"/><path d="M312 48V104a32 32 0 0 0 32 32H400Z" fill="currentColor"/><path d="M164 196H252"/><path d="M164 252H344"/><circle cx="340" cy="308" r="18" fill="currentColor" stroke="none"/><path d="M164 404L228 336L276 384L308 352L348 404"/></svg>`;
 
 const AGENT_ICONS = {
   satellite: svgIcon(`<path d="M13 7L9 3 5 7l4 4"/><path d="M17 11l4 4-4 4-4-4"/><path d="M8 12l4 4 6-6-4-4z"/><path d="M16 8l3-3"/><path d="M9 21a6 6 0 00-6-6"/>`),
@@ -160,6 +195,19 @@ function formatCount(num) {
   const n = Number(num) || 0;
   if (n >= 10000) return (n / 1000).toFixed(1) + "k";
   return n.toLocaleString("en-US");
+}
+
+// Human-readable artifact size, e.g. "842 B", "1.4 KB", "2.3 GB".
+function formatFileSize(bytes) {
+  let n = Number(bytes) || 0;
+  if (n <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return (i === 0 ? String(Math.round(n)) : n.toFixed(1)) + " " + units[i];
 }
 
 // Stored history entries carry a Unix-ms timestamp stamped in history.Push().

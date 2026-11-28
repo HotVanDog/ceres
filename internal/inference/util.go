@@ -3,6 +3,7 @@ package inference
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -39,14 +40,13 @@ func (client *Client) ReplaceHistory(hist history.History) {
 
 // interrupts the client while streaming and tells the modell
 func (client *Client) Interrupt() {
-    client.mutex.Lock()
-    defer client.mutex.Unlock()
-    if client.cancelActiveRun != nil {
-        client.cancelActiveRun()
-        client.cancelActiveRun = nil 
-    }
+	client.mutex.Lock()
+	defer client.mutex.Unlock()
+	if client.cancelActiveRun != nil {
+		client.cancelActiveRun()
+		client.cancelActiveRun = nil
+	}
 }
-
 
 // TotalTokens returns the current token usage of the history.
 func (c *Client) TotalTokens() int64 {
@@ -54,7 +54,6 @@ func (c *Client) TotalTokens() int64 {
 	defer c.mutex.Unlock()
 	return c.history.TotalTokens
 }
-
 
 func generateReasoningID() string {
 	b := make([]byte, 16)
@@ -64,12 +63,10 @@ func generateReasoningID() string {
 	return "rs_" + hex.EncodeToString(b)
 }
 
-
 // appends a user prompt (text and/or images) to the history as a single entry
 func (client *Client) AppendUserPrompt(prompt task.Prompt) {
 	entry := history.Entry{Type: history.EntryTypeUser, Text: prompt.Text}
 
-	hasImage := false
 	for _, img := range prompt.Images {
 		mimeType := img.MimeType
 		if mimeType == "" {
@@ -80,24 +77,27 @@ func (client *Client) AppendUserPrompt(prompt task.Prompt) {
 			MimeType: mimeType,
 			Detail:   string(responses.ResponseInputImageDetailAuto),
 		})
-		hasImage = true
+	}
+	for _, file := range prompt.Files {
+		entry.Files = append(entry.Files, history.File{
+			Token:    file.Token,
+			Filename: file.Filename,
+			Size:     file.Size,
+		})
 	}
 
 	client.mutex.Lock()
 	client.history.Push(entry)
-
-	if hasImage {
-		client.publishLocked(history.Token{Type: history.EntryTypeImage, Images: append([]history.Image(nil), entry.Images...)})
-		// separate the image from the text so the TUI renders them as two messages
-		client.publishLocked(history.Token{Type: history.TokenTypeEndOfSequence})
-	}
-	if prompt.Text != "" {
-		client.publishLocked(history.Token{Type: history.EntryTypeUser, Text: prompt.Text})
-	}
+	client.fullAnswer.Push(entry)
+	client.publishLocked(history.Token{
+		Type:   history.EntryTypeUser,
+		Text:   prompt.Text,
+		Images: append([]history.Image(nil), entry.Images...),
+		Files:  append([]history.File(nil), entry.Files...),
+	})
 	client.publishLocked(history.Token{Type: history.TokenTypeEndOfSequence})
 	client.mutex.Unlock()
 }
-
 
 // entriesToItems converts history entries back into OpenAI input items,
 // preserving order and every field required to replay the conversation.
@@ -154,6 +154,16 @@ func userEntryToItem(e history.Entry) responses.ResponseInputItemUnionParam {
 				ImageURL: openai.String(dataURL),
 			},
 		})
+	}
+
+	// Files ride along in the same user item as images and text, one JSON
+	// object per file so the model sees token, filename and size.
+	for _, file := range e.Files {
+		data, err := json.Marshal(file)
+		if err != nil {
+			continue
+		}
+		content = append(content, responses.ResponseInputContentParamOfInputText(string(data)))
 	}
 
 	if e.Text != "" {

@@ -64,6 +64,11 @@ type WakeupHandle interface {
 type AgentHandle interface {
 	Name() string
 	Description() string
+	// ImageMode controls how images sent to this agent are handled: true
+	// (default) appends them to the chat history, false stores them as
+	// artifacts so they can be downloaded like any other file.
+	ImageMode() bool
+	SetImageMode(on bool)
 	State() AgentState
 	SubmitTask(task task.Task) <-chan task.TaskResult
 	ClientHandle() ClientHandle

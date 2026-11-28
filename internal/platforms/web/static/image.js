@@ -43,8 +43,20 @@ function readImage(file) {
   });
 }
 
-// Thumbnails of the images waiting in the composer, in selection order.
-function renderStagedImages() {
+function makeRemoveButton(onClick, title) {
+  const remove = el("button", "attachment-remove");
+  remove.type = "button";
+  remove.title = title;
+  remove.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+  remove.addEventListener("click", () => {
+    if (sending) return;
+    onClick();
+  });
+  return remove;
+}
+
+// Staged images get thumbnails, staged files get a name/size pill.
+function renderStagedAttachments() {
   const container = document.getElementById("attachment-previews");
   if (!container) return;
   container.replaceChildren();
@@ -53,19 +65,30 @@ function renderStagedImages() {
     const thumb = el("img", "attachment-thumb");
     thumb.alt = "attachment";
     thumb.src = `data:${img.mime_type || "image/png"};base64,${img.base64}`;
-    const remove = el("button", "attachment-remove");
-    remove.type = "button";
-    remove.title = "Remove image";
-    remove.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
-    remove.addEventListener("click", () => {
-      if (sending) return;
+    item.append(thumb, makeRemoveButton(() => {
       stagedImages.splice(index, 1);
-      renderStagedImages();
-    });
-    item.append(thumb, remove);
+      renderStagedAttachments();
+    }, "Remove image"));
     container.appendChild(item);
   });
-  container.classList.toggle("hidden", stagedImages.length === 0);
+
+  stagedFiles.forEach((file, index) => {
+    const item = el("div", "attachment-file");
+    const icon = el("span", "attachment-file-icon");
+    icon.innerHTML = FILE_ICON_SVG;
+    const info = el("span", "attachment-file-info");
+    info.append(
+      el("span", "attachment-file-name", file.name),
+      el("span", "attachment-file-size", formatFileSize(file.size)),
+    );
+    item.append(icon, info, makeRemoveButton(() => {
+      stagedFiles.splice(index, 1);
+      renderStagedAttachments();
+    }, "Remove file"));
+    container.appendChild(item);
+  });
+
+  container.classList.toggle("hidden", stagedImages.length === 0 && stagedFiles.length === 0);
 }
 
 const fileInput = document.getElementById("file-input");
@@ -75,21 +98,25 @@ fileInput.addEventListener("change", async () => {
   if (files.length === 0 || sending) return;
 
   for (const file of files) {
-    if (!file.type.startsWith("image/")) {
-      showError(`${file.name} is not an image.`);
-      continue;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      showError(`${file.name} is too large (max ${MAX_IMAGE_BYTES / (1024 * 1024)} MB).`);
-      continue;
-    }
-    try {
-      stagedImages.push(await readImage(file));
-    } catch (err) {
-      showError(`Could not read ${file.name}: ${err.message}`);
+    // With image mode off the agent stores images as artifacts, so stage them
+    // as plain files here: no base64 round-trip and no image size limit.
+    if (file.type.startsWith("image/") && imageMode) {
+      if (file.size > MAX_IMAGE_BYTES) {
+        showError(`${file.name} is too large (max ${MAX_IMAGE_BYTES / (1024 * 1024)} MB).`);
+        continue;
+      }
+      try {
+        stagedImages.push(await readImage(file));
+      } catch (err) {
+        showError(`Could not read ${file.name}: ${err.message}`);
+      }
+    } else {
+      // Ordinary files keep their File handle; sendMessage streams them into
+      // the artifact store instead of base64-buffering them in the browser.
+      stagedFiles.push(file);
     }
   }
-  renderStagedImages();
+  renderStagedAttachments();
 });
 
 /* ---------- chat: thumbnails and full-size viewer ---------- */
@@ -99,6 +126,30 @@ function base64ToBlob(base64, mimeType) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new Blob([bytes], { type: mimeType || "image/png" });
+}
+
+function imageFilename(img) {
+  const mimeType = img.mime_type || "image/png";
+  const ext = (mimeType.split("/")[1] || "png").split(";")[0];
+  return "image." + ext;
+}
+
+// Shift-click downloads straight away, like clicking a file link with a
+// modifier key opens the download directly instead of its viewer popup.
+function downloadImage(img) {
+  const blob = base64ToBlob(img.base64, img.mime_type || "image/png");
+  const url = URL.createObjectURL(blob);
+  const link = el("a");
+  link.href = url;
+  link.download = imageFilename(img);
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  // Keep the anchor mounted until the browser has picked up the download.
+  window.setTimeout(() => {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, 5000);
 }
 
 // Opens a small standalone viewer so the image can be seen full size and saved.
@@ -114,13 +165,12 @@ function openImageViewer(img) {
     return;
   }
 
-  const ext = (mimeType.split("/")[1] || "png").split(";")[0];
-  const filename = "image." + ext;
+  const filename = imageFilename(img);
   viewer.document.open();
   viewer.document.write(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${filename}</title>
 <style>
-  html,body{margin:0;height:100%;background:#000;color:#d0c3c6;font-family:system-ui,sans-serif}
+  html,body{margin:0;height:100%;background:#0b0d0c;color:#d0c3c6;font-family:system-ui,sans-serif}
   body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;box-sizing:border-box}
   img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain;border-radius:8px}
   .bar{display:flex;gap:10px}
@@ -138,8 +188,17 @@ function openImageViewer(img) {
 function makeImage(img) {
   const node = el("img", "chat-image");
   node.alt = "attachment";
+  node.title = "Click to view · Shift-click to download";
   node.src = `data:${img.mime_type || "image/png"};base64,${img.base64}`;
-  node.addEventListener("click", () => openImageViewer(img));
+  node.draggable = false;
+  node.addEventListener("click", (event) => {
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
+      event.preventDefault();
+      downloadImage(img);
+      return;
+    }
+    openImageViewer(img);
+  });
   return node;
 }
 

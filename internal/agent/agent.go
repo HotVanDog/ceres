@@ -21,6 +21,10 @@ type Agent struct {
 	subagent         bool
 	cfg              *config.Config
 
+	// imageMode is true (default) when images go into the chat history and
+	// false when they are stored as artifacts. Guarded by mutex.
+	imageMode bool
+
 	mutex  sync.Mutex
 	queue  []*task.Task
 	state  handles.AgentState
@@ -44,6 +48,7 @@ func NewAgent(name, description, sandboxContainer string, client *inference.Clie
 		Client:           client,
 		subagent:         subagent,
 		cfg:              cfg,
+		imageMode:        true,
 		state:            handles.AgentStateStopped,
 		workCh:           nil,
 		cronLib:          cronLib,
@@ -102,8 +107,19 @@ func (agent *Agent) Stop() {
 	}
 }
 
-func (agent *Agent) Name() string                       { return agent.name }
-func (agent *Agent) Description() string                { return agent.description }
+func (agent *Agent) Name() string        { return agent.name }
+func (agent *Agent) Description() string { return agent.description }
+func (agent *Agent) ImageMode() bool {
+	agent.mutex.Lock()
+	defer agent.mutex.Unlock()
+	return agent.imageMode
+}
+
+func (agent *Agent) SetImageMode(on bool) {
+	agent.mutex.Lock()
+	agent.imageMode = on
+	agent.mutex.Unlock()
+}
 func (agent *Agent) SandboxContainer() string           { return agent.sandboxContainer }
 func (agent *Agent) Config() *config.Config             { return agent.cfg }
 func (agent *Agent) IsSubagent() bool                   { return agent.subagent }

@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/alex0esc/ceres/internal/artifacts"
 	"github.com/alex0esc/ceres/internal/history"
 	"github.com/alex0esc/ceres/internal/task"
 	"github.com/alex0esc/ceres/pkg/handles"
 )
-
 
 func (agent *Agent) worker() {
 	for range agent.workCh {
@@ -38,7 +38,7 @@ func (agent *Agent) worker() {
 				runCtx, cancel = context.WithCancel(t.ParentCtx)
 			}
 
-			agent.currentTask = t    
+			agent.currentTask = t
 			agent.mutex.Unlock()
 
 			switch t.Tasktype {
@@ -46,29 +46,31 @@ func (agent *Agent) worker() {
 				err := agent.Client.CompressHistory(runCtx)
 				t.ResultCh <- task.TaskResult{Response: nil, Err: err}
 			case task.TaskTypeClear:
+				agent.clearArtifacts()
 				agent.Client.ReplaceHistory(history.History{})
 				t.ResultCh <- task.TaskResult{Response: nil, Err: nil}
 			case task.TaskTypeAsk, task.TaskTypeClearAsk:
 				if t.Tasktype == task.TaskTypeClearAsk {
+					agent.clearArtifacts()
 					agent.Client.ReplaceHistory(history.History{})
 				}
 				var fullResp *history.History = &history.History{}
 				for _, promt := range t.Prompts {
 					resp, err, interrupted := agent.Client.AskStream(runCtx, promt, agent)
 					if interrupted {
-						t.ResultCh <- task.TaskResult{Response: fullResp, Err: nil, Interrupted: true }
+						t.ResultCh <- task.TaskResult{Response: fullResp, Err: nil, Interrupted: true}
 						goto Done
 					}
 					if err != nil {
-						t.ResultCh <- task.TaskResult{Response: fullResp, Err: err, Interrupted: false }
+						t.ResultCh <- task.TaskResult{Response: fullResp, Err: err, Interrupted: false}
 						goto Done
 					}
 
-					fullResp.Append(*resp)				
+					fullResp.Append(*resp)
 				}
 				t.ResultCh <- task.TaskResult{Response: fullResp, Err: nil, Interrupted: false}
 			}
-			Done:
+		Done:
 			cancel()
 			agent.currentTask = nil
 
@@ -77,6 +79,16 @@ func (agent *Agent) worker() {
 				slog.Error("failed to persist history", "agent", agent.name, "error", err)
 			}
 		}
+	}
+}
+
+// clearArtifacts removes all files of the agent when its chat is completely
+// cleared. Compression deliberately leaves them alone: the agent may still
+// remember a token from the compressed part of the conversation and expect
+// the file to be downloadable.
+func (agent *Agent) clearArtifacts() {
+	if err := artifacts.DeleteAll(agent.name); err != nil {
+		slog.Error("failed to clear artifacts", "agent", agent.name, "error", err)
 	}
 }
 
@@ -92,7 +104,7 @@ func (agent *Agent) SubmitTask(tsk task.Task) <-chan task.TaskResult {
 	}
 
 	tsk.ParentCtx = withAgent(tsk.ParentCtx, agent.name)
-	
+
 	tsk.ResultCh = resultCh
 
 	agent.mutex.Lock()

@@ -177,21 +177,13 @@ func (tui *Tui) applySnapshot(snap stream.Snapshot) {
 			tui.appendAgentMessage(entry.String())
 		case history.EntryTypeUser:
 			// images live inside the user entry; render them like the stream does
-			if len(entry.Images) > 0 {
-				img := history.Entry{Type: history.EntryTypeImage, Images: entry.Images}
-				tui.appendUserMessage(img.String())
-			}
-			if entry.Text != "" {
-				tui.appendUserMessage(entry.Text)
-			}
+			tui.appendUserMessage(entry.String())
 		case history.EntryTypeToolCall:
 			tui.appendSystemMessage(entry.String())
 		case history.EntryTypeReasoning:
 			if tui.showReasoning {
 				tui.appendReasoningMessage(entry.String())
 			}
-		case history.EntryTypeImage:
-			tui.appendUserMessage(entry.String())
 		}
 	}
 
@@ -268,8 +260,6 @@ func (tui *Tui) mergeTokens() {
 		tui.appendSystemMessage(text.String())
 	case history.EntryTypeReasoning:
 		tui.appendReasoningMessage(text.String())
-	case history.EntryTypeImage:
-		tui.appendUserMessage(text.String())
 	}
 	tui.tokens = nil
 }

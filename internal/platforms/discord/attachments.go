@@ -2,69 +2,99 @@ package discord
 
 import (
 	"encoding/base64"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"path"
+	"strings"
 
+	"github.com/alex0esc/ceres/internal/artifacts"
 	"github.com/alex0esc/ceres/internal/task"
 	"github.com/alex0esc/ceres/internal/tools"
+	"github.com/alex0esc/ceres/pkg/handles"
 	"github.com/bwmarrin/discordgo"
 )
 
-// downloadImageAttachments filters a message's attachments down to images,
-// downloads each one, and returns them base64-encoded. Attachments that
-// aren't images or that fail to download are skipped (logged, not fatal).
-func (d *Discord) downloadImageAttachments(attachments []*discordgo.MessageAttachment) []task.ImageInput {
-	if len(attachments) == 0 {
-		return nil
+// maxDiscordImageBytes bounds images that are buffered in memory as base64.
+// Ordinary files never hit this limit: they are streamed into artifacts.
+const maxDiscordImageBytes = 20 << 20
+
+type attachmentInputs struct {
+	Images []task.ImageInput
+	Files  []task.FileInput
+}
+
+// downloadAttachments splits incoming Discord attachments into images and
+// ordinary files. Images are read into memory (bounded) and travel in the
+// history entry; everything else is streamed straight from Discord's HTTP
+// response into the artifact store, so even large files are never buffered.
+func (d *Discord) downloadAttachments(agnt handles.AgentHandle, attachments []*discordgo.MessageAttachment) attachmentInputs {
+	var out attachmentInputs
+	if len(attachments) == 0 || agnt == nil {
+		return out
 	}
 
-	images := make([]task.ImageInput, 0, len(attachments))
 	for _, att := range attachments {
 		if att == nil || att.URL == "" {
 			continue
 		}
-
-		data, err := downloadAttachment(att.URL)
+		resp, err := http.Get(att.URL)
 		if err != nil {
 			log.Printf("discord: failed to download attachment %q: %v", att.Filename, err)
 			continue
 		}
-
-		mimeType := tools.DetectImageMimeType(att.Filename, data)
-		if mimeType == "" {
-			// not an image, skip
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			log.Printf("discord: attachment %q returned status %d", att.Filename, resp.StatusCode)
 			continue
 		}
 
-		images = append(images, task.ImageInput{
-			Base64Image: base64.StdEncoding.EncodeToString(data),
-			MimeType:    mimeType,
-		})
-	}
+		filename := discordFilename(att.Filename)
+		// Image mode off: stream images into artifacts like any other file.
+		if isImageAttachment(att) && agnt.ImageMode() {
+			data, err := io.ReadAll(io.LimitReader(resp.Body, maxDiscordImageBytes+1))
+			resp.Body.Close()
+			if err != nil || len(data) > maxDiscordImageBytes {
+				log.Printf("discord: image %q is too large or unreadable: %v", filename, err)
+				continue
+			}
+			mimeType := tools.DetectImageMimeType(filename, data)
+			if mimeType == "" {
+				log.Printf("discord: unsupported image type for %q", filename)
+				continue
+			}
+			out.Images = append(out.Images, task.ImageInput{
+				Base64Image: base64.StdEncoding.EncodeToString(data),
+				MimeType:    mimeType,
+			})
+			continue
+		}
 
-	if len(images) == 0 {
-		return nil
+		token, size, err := artifacts.Store(agnt.Name(), resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			log.Printf("discord: failed to store attachment %q: %v", filename, err)
+			continue
+		}
+		out.Files = append(out.Files, task.FileInput{Token: token, Filename: filename, Size: size})
 	}
-	return images
+	return out
 }
 
-// downloadAttachment fetches the raw bytes of a Discord attachment URL.
-func downloadAttachment(url string) ([]byte, error) {
-	resp, err := http.Get(url)
-	if err != nil {
-		return nil, fmt.Errorf("http get failed: %w", err)
+// isImageAttachment trusts Discord's content type first and falls back to the
+// filename extension, so images are recognised even with a generic MIME type.
+func isImageAttachment(att *discordgo.MessageAttachment) bool {
+	if strings.HasPrefix(att.ContentType, "image/") {
+		return true
 	}
-	defer resp.Body.Close()
+	return tools.DetectImageMimeType(att.Filename, nil) != ""
+}
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+func discordFilename(name string) string {
+	name = strings.ReplaceAll(name, "\\", "/")
+	name = path.Base(name)
+	if name == "" || name == "." || name == "/" {
+		return "file"
 	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read body: %w", err)
-	}
-	return data, nil
+	return name
 }

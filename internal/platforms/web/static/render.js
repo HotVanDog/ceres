@@ -242,7 +242,6 @@ function addToolSection(block, base, content, toolName, callId) {
 
   if (base === "Result" && call.hasArguments) {
     const split = el("div", "tool-split");
-    split.appendChild(el("span", "", "→"));
     call.node.appendChild(split);
   }
 
@@ -287,7 +286,7 @@ function makeMessage(role, type, timestamp) {
   const bodyCol = el("div", "msg-body");
   const meta = el("div", "msg-meta");
   const author = el("span", "msg-author");
-  author.textContent = isReasoning ? "Reasoning" : (currentAgentName || "Agent");
+  author.textContent = isReasoning ? "Reasoning" : "Response";
   meta.appendChild(author);
   if (timeLabel) meta.appendChild(el("span", "msg-time", timeLabel));
   const bubble = el("div", "msg-bubble md-content");
@@ -298,17 +297,53 @@ function makeMessage(role, type, timestamp) {
 }
 
 function entryText(entry) {
-  if (entry.type !== 2 || !entry.reasoning) return entry.text || "";
+  if (entry.type !== ENTRY_TYPE.REASONING || !entry.reasoning) return entry.text || "";
   const r = entry.reasoning;
   return [...(r.summary || []), ...(r.content || [])].join("");
+}
+
+// File links sit next to the images in the user column, ahead of the text.
+function appendUserFiles(row, files) {
+  const bodyCol = row.querySelector(".msg-body");
+  if (!bodyCol || files.length === 0) return;
+  const anchor = bodyCol.querySelector(".msg-bubble");
+  const wrap = el("div", "user-files");
+  const agent = encodeURIComponent(selectedAgent || currentAgentName || "");
+  for (const file of files) {
+    const filename = file.filename || file.token || "file";
+    const url = `/download/${agent}/${encodeURIComponent(file.token || "")}` +
+      `?name=${encodeURIComponent(filename)}&size=${encodeURIComponent(String(file.size || 0))}`;
+    const link = el("a", "file-link");
+    link.href = url;
+    link.title = "View file";
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openFileViewer(file, url);
+    });
+
+    const icon = el("span", "file-icon");
+    icon.innerHTML = FILE_ICON_SVG;
+    const info = el("span", "file-info");
+    info.append(
+      el("span", "file-name", filename),
+      el("span", "file-size", formatFileSize(file.size)),
+    );
+    link.append(icon, info);
+    wrap.appendChild(link);
+  }
+  if (anchor) bodyCol.insertBefore(wrap, anchor);
+  else bodyCol.appendChild(wrap);
 }
 
 function frozenBubble(entry) {
   const text = entryText(entry);
   const images = entry.images || [];
-  if (!text && images.length === 0 && entry.type !== 3 && entry.type !== 4) return null;
+  const files = entry.files || [];
+  if (!text && images.length === 0 && files.length === 0 &&
+      entry.type !== ENTRY_TYPE.TOOL_CALL && entry.type !== ENTRY_TYPE.TOOL_RESULT) return null;
 
-  if (entry.type === 3) { // tool call: add it to the current tool group
+  if (entry.type === ENTRY_TYPE.TOOL_CALL) { // tool call: add it to the current tool group
     const call = entry.tool_call || {};
     const name = call.name || "tool";
     const block = makeToolBlock(name, call.call_id);
@@ -316,7 +351,7 @@ function frozenBubble(entry) {
     return block.row;
   }
 
-  if (entry.type === 4) { // tool result: attach to the matching call block
+  if (entry.type === ENTRY_TYPE.TOOL_RESULT) { // tool result: attach to the matching call block
     const result = entry.tool_result || {};
     let block = toolBlocks.get(result.call_id) || lastToolBlock;
     if (!block) block = makeToolBlock("result", result.call_id);
@@ -333,24 +368,19 @@ function frozenBubble(entry) {
     return block.row;
   }
 
-  // Image tokens are the images of a user prompt, published separately so the
-  // TUI can show them apart from the text — render them as user bubbles here.
-  const role = entry.type === 5 ? "user" : (ENTRY[entry.type] || "unknown");
+  const role = ENTRY[entry.type] || "unknown";
   const message = makeMessage(role, entry.type, entry.timestamp);
 
   switch (entry.type) {
-    case 0: // user
+    case ENTRY_TYPE.USER:
       if (text) renderMarkdownInto(message.body, text);
       else message.body.remove();
       appendUserImages(message.row, images);
+      appendUserFiles(message.row, files);
       break;
-    case 1: // assistant
-    case 2: // reasoning
+    case ENTRY_TYPE.ASSISTANT:
+    case ENTRY_TYPE.REASONING:
       renderMarkdownInto(message.body, text);
-      break;
-    case 5: // image
-      message.body.remove();
-      appendUserImages(message.row, images);
       break;
     default:
       message.body.textContent = text;
@@ -370,6 +400,8 @@ function showError(message) {
 }
 
 function appendCommandResult(text) {
+  // Commands are answered over HTTP, not by a streamed token.
+  pendingOwnScroll = false;
   closeToolGroup();
   clearEmptyState();
   const row = el("div", "msg-row command");

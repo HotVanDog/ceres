@@ -52,6 +52,14 @@ function scheduleStreamRender() {
   });
 }
 
+// Tool results are rendered into the card that the tool call already created,
+// so frozenBubble returns an element that is mounted already. appendChild would
+// move that card to the end of the chat - past a file bubble that arrived
+// between call and result. Mount only rows that are not in the DOM yet.
+function mountFrozen(bubble) {
+  if (bubble && bubble.parentElement !== chatInner) chatInner.appendChild(bubble);
+}
+
 function applySnapshot(frame) {
   finalizeStream();
   resetToolBlocks();
@@ -59,23 +67,24 @@ function applySnapshot(frame) {
   setCurrentAgent(frame.agent || "");
 
   for (const entry of frame.entries || []) {
-    if (!showReasoning && entry.type === 2) continue;
-    const bubble = frozenBubble(entry);
-    if (bubble) chatInner.appendChild(bubble);
+    if (!showReasoning && entry.type === ENTRY_TYPE.REASONING) continue;
+    mountFrozen(frozenBubble(entry));
   }
 
   // Tokens already streaming when the socket connected are replayed as a
   // partial message, so the view matches what other clients see.
   for (const entry of frame.partial || []) {
-    if (!showReasoning && entry.type === 2) continue;
-    if (TEXT_TYPES.has(entry.type)) {
+    if (!showReasoning && entry.type === ENTRY_TYPE.REASONING) continue;
+    if (hasAttachments(entry)) {
+      finalizeStream();
+      mountFrozen(frozenBubble(entry));
+    } else if (TEXT_TYPES.has(entry.type)) {
       if (streamBubble && streamType !== entry.type) finalizeStream();
       if (!streamBubble) startStream(entry.type);
       rawMarkdown += entryText(entry);
     } else {
       finalizeStream();
-      const bubble = frozenBubble(entry);
-      if (bubble) chatInner.appendChild(bubble);
+      mountFrozen(frozenBubble(entry));
     }
   }
 
@@ -90,21 +99,27 @@ function applySnapshot(frame) {
 
 function applyDelta(entry) {
   if (!entry) return;
-  if (!showReasoning && entry.type === 2) return;
+  if (!showReasoning && entry.type === ENTRY_TYPE.REASONING) return;
   // Live tokens mean the agent is working (also when started by a wakeup).
   // setWorkingState is idempotent, so this never restarts the animation.
   if (workingState === "idle") setWorkingState("busy");
-  const stick = nearBottom();
+  // Scroll down once for the first token of a message the user just sent.
+  const stick = nearBottom() || pendingOwnScroll;
+  pendingOwnScroll = false;
 
-  if (TEXT_TYPES.has(entry.type)) {
+  // A user token can carry text, images and files at once. Attachments are
+  // rendered as a static bubble, never as streamed markdown text.
+  if (hasAttachments(entry)) {
+    finalizeStream();
+    mountFrozen(frozenBubble(entry));
+  } else if (TEXT_TYPES.has(entry.type)) {
     if (streamBubble && streamType !== entry.type) finalizeStream();
     if (!streamBubble) startStream(entry.type);
     rawMarkdown += entryText(entry);
     scheduleStreamRender();
   } else {
     finalizeStream();
-    const bubble = frozenBubble(entry);
-    if (bubble) chatInner.appendChild(bubble);
+    mountFrozen(frozenBubble(entry));
   }
 
   if (stick) scrollToBottom();

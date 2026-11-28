@@ -13,7 +13,6 @@ const (
 	EntryTypeReasoning
 	EntryTypeToolCall
 	EntryTypeToolResult
-	EntryTypeImage
 
 	// TokenType* are not stored in the history; they are streaming lifecycle
 	// signals sent to consumers (e.g. the TUI) alongside the token stream.
@@ -51,6 +50,15 @@ type Image struct {
 	Detail   string `json:"detail,omitempty"`
 }
 
+// File describes an artifact stored under database/<agent>/artifacts/<token>.
+// Token is both the on-disk filename (without extension) and the opaque id
+// used in download links and by the file_download tool.
+type File struct {
+	Token    string `json:"token"`
+	Filename string `json:"filename"`
+	Size     int64  `json:"size"`
+}
+
 // Entry is a single, lossless unit of the chat history. Depending on Type the
 // matching field is populated; Text also carries streamed deltas.
 type Entry struct {
@@ -60,8 +68,9 @@ type Entry struct {
 	ToolCall   *ToolCall   `json:"tool_call,omitempty"`
 	ToolResult *ToolResult `json:"tool_result,omitempty"`
 	Images     []Image     `json:"images,omitempty"`
+	Files      []File      `json:"files,omitempty"`
 
-	Timestamp  int64 `json:"timestamp,omitempty"`
+	Timestamp int64 `json:"timestamp,omitempty"`
 }
 
 // Token is an Entry used as a streamed delta or lifecycle event (as opposed to
@@ -71,12 +80,25 @@ type Token = Entry
 
 func (entry *Entry) String() string {
 	switch entry.Type {
-	case EntryTypeAssistant, EntryTypeUser:
+	case EntryTypeUser:
+		var b strings.Builder
+		if entry.hasImages() {
+			for _, image := range entry.Images {
+				b.WriteString(fmt.Sprintf("[Appended image, base64 size %.2fKB]", float64(len(image.Base64))/1024))
+				b.WriteString("\n\n")
+			}
+		}
+		if entry.hasFiles() {
+			for _, file := range entry.Files {
+				b.WriteString(fmt.Sprintf("[Appended file %q, size %.2fKB]", file.Filename, float64(file.Size)/1024))
+				b.WriteString("\n\n")
+			}
+		}
+		b.WriteString(entry.Text)
+		return b.String()
+	case EntryTypeAssistant:
 		return entry.Text
 	case EntryTypeReasoning:
-		if entry.Reasoning == nil {
-			return entry.Text
-		}
 		var b strings.Builder
 		for _, s := range entry.Reasoning.Summary {
 			b.WriteString(s)
@@ -89,12 +111,6 @@ func (entry *Entry) String() string {
 		return fmt.Sprintf("Calling tool [%s] with arguments %s...", entry.ToolCall.Name, entry.ToolCall.Arguments)
 	case EntryTypeToolResult:
 		return fmt.Sprintf("Recieved tool result: %s", entry.ToolResult.Output)
-	case EntryTypeImage:
-		size := 0
-		if len(entry.Images) > 0 {
-			size = len(entry.Images[0].Base64)
-		}
-		return fmt.Sprintf("[Appended image, base64 size %.2fKB]", float64(size)/1024)
 	}
 	return ""
 }
@@ -119,5 +135,16 @@ func (entry Entry) Copy() Entry {
 	if entry.Images != nil {
 		c.Images = append([]Image(nil), entry.Images...)
 	}
+	if entry.Files != nil {
+		c.Files = append([]File(nil), entry.Files...)
+	}
 	return c
+}
+
+func (entry *Entry) hasFiles() bool {
+	return len(entry.Files) > 0
+}
+
+func (entry *Entry) hasImages() bool {
+	return len(entry.Images) > 0
 }

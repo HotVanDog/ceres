@@ -2,8 +2,12 @@ package discord
 
 import (
 	"fmt"
+	"log"
+	"os"
+	"slices"
 	"time"
 
+	"github.com/alex0esc/ceres/internal/artifacts"
 	"github.com/alex0esc/ceres/internal/history"
 	"github.com/alex0esc/ceres/internal/task"
 	"github.com/alex0esc/ceres/internal/tools"
@@ -46,16 +50,101 @@ func (d *Discord) handleMessage(s *discordgo.Session, m *discordgo.MessageCreate
 		return
 	}
 
-	images := d.downloadImageAttachments(m.Attachments)
+	attachments := d.downloadAttachments(agent, m.Attachments)
 
-	tsk := task.TaskAskSingle(task.Prompt{Text: m.Content, Images: images}, d.messageTimeout)
+	tsk := task.TaskAskSingle(task.Prompt{
+		Text:   m.Content,
+		Images: attachments.Images,
+		Files:  attachments.Files,
+	}, d.messageTimeout)
 	resultCh := agent.SubmitTask(tsk)
 	result := <-resultCh
 	close(stopTyping)
 	if result.Err != nil {
 		s.ChannelMessageSend(m.ChannelID, fmt.Sprintf("Error: %v", result.Err))
-	} else {
-		filtered := result.Response.Filter(history.EntryTypeAssistant)
-		tools.SendChunked(s, m.ChannelID, filtered.String())
+		return
 	}
+
+	filtered := result.Response.Filter(history.EntryTypeAssistant)
+	reply := filtered.String()
+
+	// Artifacts created by tools during this answer are attached to the reply
+	// as native Discord files, the same way discord_msg sends sandbox files.
+	// Files the user uploaded themselves are not sent back.
+	files, handles := d.replyFiles(agent.Name(), *result.Response)
+	defer func() {
+		for _, handle := range handles {
+			_ = handle.Close()
+		}
+	}()
+
+	if len(files) == 0 {
+		tools.SendChunked(s, m.ChannelID, reply)
+	} else if len(reply) <= 2000 {
+		_, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{
+			Content: reply,
+			Files:   files,
+		})
+		if err != nil {
+			log.Printf("discord: failed to send reply with files: %v\n", err)
+		}
+	} else {
+		// MessageSend has a 2000 character limit; send the text chunked and
+		// the files in a separate message.
+		tools.SendChunked(s, m.ChannelID, reply)
+		if _, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{Files: files}); err != nil {
+			log.Printf("discord: failed to send files: %v\n", err)
+		}
+	}
+}
+
+// fileTokens collects artifacts referenced by the answer's entries, keyed by
+// token. AskStream captures tool-created user entries there, not the user's
+// own prompt.
+func fileTokens(hist history.History) map[string]history.File {
+	out := make(map[string]history.File)
+	for _, entry := range hist.Entries {
+		for _, file := range entry.Files {
+			if file.Token != "" {
+				out[file.Token] = file
+			}
+		}
+	}
+	return out
+}
+
+// replyFiles opens the artifacts of one answer as readers for Discord. Files
+// larger than maxFileSize are skipped, mirroring the discord_msg tool's limit.
+// The returned handles belong to the caller and must be closed after sending.
+func (d *Discord) replyFiles(agentName string, answer history.History) ([]*discordgo.File, []*os.File) {
+	files := make([]*discordgo.File, 0)
+	handles := make([]*os.File, 0)
+
+	tokens := make([]string, 0, len(answer.Entries))
+	byToken := fileTokens(answer)
+	for token := range byToken {
+		tokens = append(tokens, token)
+	}
+	slices.Sort(tokens)
+
+	for _, token := range tokens {
+		handle, err := artifacts.Open(agentName, token)
+		if err != nil {
+			log.Printf("discord: failed to open artifact %q: %v\n", token, err)
+			continue
+		}
+		info, err := handle.Stat()
+		if err != nil || info.IsDir() || info.Size() > d.maxFileSize {
+			_ = handle.Close()
+			log.Printf("discord: skipping artifact %q (unreadable or too large)\n", token)
+			continue
+		}
+		name := byToken[token].Filename
+		if name == "" {
+			name = token
+		}
+		files = append(files, &discordgo.File{Name: name, Reader: handle})
+		handles = append(handles, handle)
+	}
+	return files, handles
 }

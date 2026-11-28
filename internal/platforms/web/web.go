@@ -6,14 +6,18 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/alex0esc/ceres/internal/artifacts"
 	"github.com/alex0esc/ceres/internal/history"
 	"github.com/alex0esc/ceres/internal/stream"
 	"github.com/alex0esc/ceres/pkg/appconfig"
@@ -105,7 +109,66 @@ func (w *Web) handler(assets fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/commands", w.handleCommands)
 	mux.HandleFunc("GET /api/status", w.handleStatus)
 	mux.HandleFunc("POST /api/message", w.handleMessage)
+	mux.HandleFunc("GET /download/{agent}/{token}", w.handleDownload)
 	return mux
+}
+
+// downloadFilename sanitises the display name carried in the link before it
+// is used in Content-Disposition. The token is the fallback so a link without
+// a (or with a malformed) name still downloads to a harmless filename.
+func downloadFilename(name, token string) string {
+	name = strings.TrimSpace(name)
+	name = strings.ReplaceAll(name, "\\", "_")
+	name = strings.ReplaceAll(name, "/", "_")
+	name = strings.ReplaceAll(name, "\"", "")
+	name = strings.ReplaceAll(name, "\r", "")
+	name = strings.ReplaceAll(name, "\n", "")
+	if name == "" || name == "." || name == ".." {
+		return token
+	}
+	if utf8.RuneCountInString(name) > 200 {
+		runes := []rune(name)
+		name = string(runes[:200])
+	}
+	return name
+}
+
+// handleDownload streams an artifact to the browser. Every failure - invalid
+// token, unknown agent, missing file - produces the same response so links
+// cannot be used to probe which agents or artifacts exist. Name and size in
+// the query are display metadata only; they never take part in the lookup.
+func (w *Web) handleDownload(rw http.ResponseWriter, req *http.Request) {
+	invalid := func() {
+		http.Error(rw, "invalid link", http.StatusNotFound)
+	}
+
+	token := req.PathValue("token")
+	if !artifacts.ValidToken(token) {
+		invalid()
+		return
+	}
+	agnt, ok := w.agentHandle(req.PathValue("agent"))
+	if !ok {
+		invalid()
+		return
+	}
+	file, err := artifacts.Open(agnt.Name(), token)
+	if err != nil {
+		invalid()
+		return
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		invalid()
+		return
+	}
+
+	name := downloadFilename(req.URL.Query().Get("name"), token)
+	rw.Header().Set("Content-Type", "application/octet-stream")
+	rw.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
+	http.ServeContent(rw, req, name, info.ModTime(), file)
 }
 
 func (w *Web) StopListen() {
