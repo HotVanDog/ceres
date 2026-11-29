@@ -8,6 +8,19 @@
    GET /api/commands and handed to the autocomplete in commands.js.
    ===================================================================== */
 
+function redirectToLogin() {
+  const next = encodeURIComponent(location.pathname + location.search);
+  location.href = `/login?next=${next}`;
+}
+
+function isAuthRedirect(response) {
+  if (response.status === 401) {
+    redirectToLogin();
+    return true;
+  }
+  return false;
+}
+
 function connect() {
   setConnectionState("connecting");
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -55,7 +68,7 @@ function connect() {
     }
   };
 
-  socket.onclose = () => {
+  socket.onclose = async () => {
     setConnectionState("disconnected");
 
     // Switching agents closes the socket on purpose; that must not count as a
@@ -65,6 +78,15 @@ function connect() {
       reconnectAttempts = 0;
       connect();
       return;
+    }
+
+    // If the server requires authentication, redirect to login instead of
+    // spinning on reconnect attempts.
+    try {
+      const response = await fetch("/api/agents", { credentials: "same-origin" });
+      if (isAuthRedirect(response)) return;
+    } catch (err) {
+      /* network errors fall through to reconnect logic */
     }
 
     // Give up after a few failures instead of flipping between states forever.
@@ -92,6 +114,7 @@ function reloadChat() {
 }
 
 async function handleMessageResponse(response, showResult) {
+  if (isAuthRedirect(response)) throw new Error("Unauthorized");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   if (response.status !== 204) {
     const data = await response.json();
@@ -132,6 +155,7 @@ async function pollStatus() {
   if (!name) return;
   try {
     const response = await fetch("/api/status?agent=" + encodeURIComponent(name));
+    if (isAuthRedirect(response)) return;
     if (!response.ok) return;
     const data = await response.json();
     imageMode = data.image_mode !== false;
@@ -151,6 +175,7 @@ async function pollStatus() {
 async function loadCommands() {
   try {
     const response = await fetch("/api/commands");
+    if (isAuthRedirect(response)) return;
     if (!response.ok) return;
     const data = await response.json();
     if (commandAC) commandAC.setCommands(data.commands || []);
@@ -162,6 +187,7 @@ async function loadCommands() {
 async function loadAgents() {
   try {
     const response = await fetch("/api/agents");
+    if (isAuthRedirect(response)) return;
     if (!response.ok) return;
     const data = await response.json();
     agents = data.agents || [];

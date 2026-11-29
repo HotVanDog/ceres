@@ -44,6 +44,9 @@ type Web struct {
 	addr           string
 	defaultAgent   string
 	messageTimeout time.Duration
+	password       string
+
+	sessions *sessionStore
 
 	mu     sync.Mutex
 	server *http.Server
@@ -58,6 +61,8 @@ func NewWeb() *Web {
 		addr:           config.ReadEntry(cfg, "web.addr", "127.0.0.1:8080"),
 		defaultAgent:   config.ReadEntry(cfg, "web.default_agent", ""),
 		messageTimeout: config.ReadEntry(cfg, "web.message_timeout", time.Hour),
+		password:       config.ReadEntry(cfg, "web.password", ""),
+		sessions:       newSessionStore(),
 	}
 }
 
@@ -102,13 +107,16 @@ func (w *Web) handler(assets fs.FS) http.Handler {
 		_, _ = rw.Write(data)
 	})
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(assets))))
+	mux.HandleFunc("GET /login", w.handleLoginPage)
+	mux.HandleFunc("POST /login", w.handleLoginSubmit)
+	mux.HandleFunc("POST /api/logout", w.handleLogout)
 	mux.HandleFunc("GET /ws", w.handleWebSocket)
 	mux.HandleFunc("GET /api/agents", w.handleAgents)
 	mux.HandleFunc("GET /api/commands", w.handleCommands)
 	mux.HandleFunc("GET /api/status", w.handleStatus)
 	mux.HandleFunc("POST /api/message", w.handleMessage)
 	mux.HandleFunc("GET /download/{agent}/{token}", w.handleDownload)
-	return mux
+	return w.requireAuth(mux)
 }
 
 // downloadFilename sanitises the display name carried in the link before it

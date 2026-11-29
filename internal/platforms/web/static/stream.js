@@ -47,7 +47,7 @@ function scheduleStreamRender() {
     renderFrame = 0;
     if (!streamBubble) return;
     const stick = nearBottom();
-    renderMarkdownInto(streamBubble, rawMarkdown, false);
+    renderMarkdownInto(streamBubble, rawMarkdown, true);
     if (stick) scrollToBottom();
   });
 }

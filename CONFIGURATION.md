@@ -39,6 +39,7 @@ Process-wide settings. Everything here applies to all agents.
 | `web.addr`                               | string          | `"127.0.0.1:8080"` | Address the web platform listens on. |
 | `web.default_agent`                      | string          | `""`    | Initial agent for web clients; empty means the alphabetically first agent. Browsers can switch agents via the sidebar and remember the choice locally. |
 | `web.message_timeout`                    | duration        | `"1h0m0s"` | Timeout for messages submitted from the browser. |
+| `web.password`                           | string          | `""`    | Password for the web interface. When empty, web authentication is disabled. When set, users must log in once per browser session. |
 | `discord.default_agent`                  | string          | `"Ceres"` | Default agent that answers on Discord. Can be changed per DM with `/agent choose`. |
 | `discord.bot_token`                      | string          | `"<token>"` | Discord bot token. |
 | `discord.guild_id`                       | string          | `"<guild_id>"` | Discord guild for slash commands. |
@@ -56,6 +57,7 @@ timezone = "Local"
   addr = "127.0.0.1:8080"
   default_agent = ""
   message_timeout = "1h0m0s"
+  password = ""
 
 [tool_settings]
   discord.max_file_size_kb = 8192
