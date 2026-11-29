@@ -11,9 +11,7 @@ services:
       - ./data_agent:/app
     depends_on:
       - sandbox
-    tty: true
-    stdin_open: true
-  
+
   sandbox:
     image: python:3.11-slim
     container_name: ceres-sandbox

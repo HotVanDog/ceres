@@ -5,7 +5,7 @@ the file with the default shown below the next time Ceres starts, so a config
 file may start out empty or partial. Existing values, comments, and formatting
 are left untouched.
 
-- `config/appconfig.toml` – process-wide settings (platforms, timezone, TUI, global tool settings)
+- `config/appconfig.toml` – process-wide settings (platforms, timezone, global tool settings)
 - `config/endpoints.toml` – the LLM endpoints agents can use, infrastructure settings, and web tool settings
 - `agents/*.toml` – one file per agent (including per-agent tool settings)
 - `config/wakeups.toml` – scheduled tasks that wake agents up
@@ -36,8 +36,6 @@ Process-wide settings. Everything here applies to all agents.
 |------------------------------------------|-----------------|---------|-------------|
 | `active_platforms`                       | array of string | `[]`    | Platforms to start (e.g. `["discord", "web"]`). |
 | `timezone`                               | string          | `"Local"` | Timezone for the cron scheduler and the default timezone of `get_time`/`wakeup_add`. |
-| `tui.message_timeout`                    | duration        | `"1h0m0s"` | How long the TUI keeps a conversation alive while idle. |
-| `tui.show_reasoning`                     | bool            | `true`  | Show the model's reasoning output in the TUI. |
 | `web.addr`                               | string          | `"127.0.0.1:8080"` | Address the web platform listens on. |
 | `web.default_agent`                      | string          | `""`    | Initial agent for web clients; empty means the alphabetically first agent. Browsers can switch agents via the sidebar and remember the choice locally. |
 | `web.message_timeout`                    | duration        | `"1h0m0s"` | Timeout for messages submitted from the browser. |
@@ -53,10 +51,6 @@ Example:
 ```toml
 active_platforms = []
 timezone = "Local"
-
-[tui]
-  message_timeout = "1h0m0s"
-  show_reasoning = true
 
 [web]
   addr = "127.0.0.1:8080"

@@ -105,8 +105,6 @@
 
   /* Layout */
   --sidebar-w: 340px;
-  --content-width: none;     /* width now comes from --gutter */
-  --composer-width: none;
   --gutter: 20%;             /* free space on each side of the chat: 20 % | 60 % | 20 % */
 
   /* Surfaces */
@@ -145,10 +143,6 @@
   --bg-app: var(--bg-void);
   --bg-sidebar: var(--bg-deep);
   --bg-elevated: var(--bg-panel);
-  --accent: var(--blue);
-  --accent-hover: var(--blue-hover);
-  --accent-soft: var(--blue-soft);
-  --accent-border: var(--blue-border);
   --code-bg: var(--bg-deep);
 }
 
@@ -456,7 +450,7 @@ button { color: inherit; }
 }
 .menu-fab svg { width: 22px; height: 22px; }
 
-.chat-head { width: 100%; max-width: var(--content-width); margin: 0 auto 36px; display: flex; align-items: center; gap: 16px; }
+.chat-head { width: 100%; margin: 0 auto 36px; display: flex; align-items: center; gap: 16px; }
 .chat-scroll.is-empty .chat-head { display: none; }
 /* Medium widths: the margins are narrower than the action block, so keep the first message below it. */
 @media (min-width: 1024px) and (max-width: 1279px) { .chat-head { margin-bottom: 60px; } }
@@ -466,7 +460,7 @@ button { color: inherit; }
 .agent-heading-name { margin: 0; font-size: var(--fs-title); font-weight: 500; letter-spacing: -0.01em; }
 .agent-heading-desc { margin: 2px 0 0; font-size: var(--fs-ui); color: var(--text-secondary); }
 
-.chat-inner { width: 100%; max-width: var(--content-width); margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+.chat-inner { width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
 
 /* Empty state: onboarding with an animated icon and a greeting */
 .empty-state { min-height: 62vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 4vh 0; animation: fadePop 0.4s ease-out; }
@@ -517,10 +511,7 @@ button { color: inherit; }
 
 .msg-row.reasoning .msg-bubble { border-left: 1px solid var(--border-strong); padding-left: 14px; color: var(--text-secondary); font-family: var(--font-ui); font-size: 16px; line-height: 1.65; }
 .msg-row.reasoning .msg-author { color: var(--text-muted); }
-.chat-inner.hide-reasoning .msg-row.reasoning { display: none; }
 .msg-row.command .msg-bubble { padding: 12px 16px; border-radius: var(--r-2); background: var(--bg-panel); border: 1px solid var(--border); font-family: var(--font-ui); font-size: var(--fs-ui); }
-.tool-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-2); background: var(--bg-elevated); border: 1px solid var(--border-subtle); font-size: var(--fs-sm); }
-.tool-chip .tool-name { font-weight: 500; color: var(--blue-bright); font-family: var(--font-mono); }
 .tool-pre { margin: 0; padding: 12px 14px; border-radius: var(--r-2); background: var(--code-bg); border: 1px solid var(--border-subtle); font-family: var(--font-code); font-size: var(--fs-sm); color: var(--text-secondary); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .tool-details { width: 100%; border: 1px solid var(--border-subtle); border-radius: var(--r-2); background: transparent; overflow: hidden; }
@@ -637,7 +628,7 @@ button { color: inherit; }
   display: flex; justify-content: center;
 }
 @media (max-width: 1023px) { .composer-wrap { padding: 0 18px 12px; } }
-.composer-inner { position: relative; width: 100%; max-width: var(--composer-width); }
+.composer-inner { position: relative; width: 100%; }
 
 .cmd-popup {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 20;

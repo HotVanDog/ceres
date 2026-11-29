@@ -15,7 +15,7 @@ const (
 	EntryTypeToolResult
 
 	// TokenType* are not stored in the history; they are streaming lifecycle
-	// signals sent to consumers (e.g. the TUI) alongside the token stream.
+	// signals sent to consumers (e.g. the web client) alongside the token stream.
 	TokenTypeEndOfSequence
 	TokenTypeResetChat
 )

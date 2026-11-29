@@ -257,7 +257,6 @@ function updateReasoningToggle() {
   button.classList.toggle("on", showReasoning);
   button.setAttribute("aria-pressed", String(showReasoning));
   state.textContent = showReasoning ? "On" : "Off";
-  chatInner.classList.toggle("hide-reasoning", !showReasoning);
 }
 
 function toggleReasoning() {

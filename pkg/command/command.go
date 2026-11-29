@@ -32,7 +32,7 @@ var registry = map[string]Command{}
 
 // Register adds a command to the global registry. A command that has subcommands
 // but no own Handler gets an automatically generated Handler that dispatches to
-// the matching subcommand, so callers (TUI, platforms) only ever deal with the
+// the matching subcommand, so callers (platforms) only ever deal with the
 // top-level command's Handler and never need to know about the subcommand tree.
 func Register(cmd Command) {
 	_, ok := registry[cmd.Name]

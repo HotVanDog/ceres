@@ -3,7 +3,7 @@
 /* =====================================================================
    Slash-command autocomplete for the composer.
 
-   Mirrors the TUI popup: it walks the command tree for the token currently
+   It walks the command tree for the token currently
    being typed, offers the children of the reached node, and stops once a leaf
    is reached (the rest are free-form arguments). The tree itself comes from
    GET /api/commands, so definitions live in exactly one place.
@@ -11,7 +11,7 @@
 
 const CMD_MAX_ITEMS = 6;
 
-// parseCommandInput mirrors internal/bubbletea.parseCommandInput. It splits the
+// parseCommandInput splits the
 // value into leading whitespace, completed command tokens and the token being
 // completed. A trailing space means the current token is empty.
 function parseCommandInput(value) {
@@ -109,7 +109,7 @@ class CommandAutocomplete {
   }
 
   // suggest walks the completed tokens down the tree and returns the children
-  // of the node reached. See internal/bubbletea.commandPopup.suggest.
+  // of the node reached.
   suggest(value) {
     const parsed = parseCommandInput(value);
     if (!parsed) return [];
