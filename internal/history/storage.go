@@ -49,16 +49,15 @@ ON CONFLICT(id) DO UPDATE SET total_tokens = excluded.total_tokens`
 	metaSelect = `SELECT total_tokens FROM history_meta WHERE id = 1`
 )
 
-// schemaMu guards the per-agent schema initialisation and legacy migration.
-// The connection itself is owned by agentdb; each package creates its own
-// tables on first use.
+// schemaMu guards the per-agent schema initialisation. The connection itself
+// is owned by agentdb; each package creates its own tables on first use.
 var (
 	schemaMu sync.Mutex
 	schemas  = make(map[string]bool)
 )
 
 // historyDB returns the shared persistent handle for the agent and makes sure
-// the history tables exist (migrating an old JSON blob if present).
+// the history tables exist.
 func historyDB(agentName string) (*sql.DB, error) {
 	dbs, err := agentdb.Open(agentName)
 	if err != nil {
@@ -77,67 +76,15 @@ func historyDB(agentName string) (*sql.DB, error) {
 	return dbs.Persistent, nil
 }
 
-// initialiseSchema creates the new tables and, if an old histories table with
-// a JSON blob exists, moves its contents over and drops it. Everything happens
-// in one transaction so a crash cannot leave a half-migrated database.
+// initialiseSchema creates the history tables.
 func initialiseSchema(db *sql.DB) error {
-	tx, err := db.Begin()
-	if err != nil {
+	if _, err := db.Exec(entriesSchema); err != nil {
 		return err
 	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(entriesSchema); err != nil {
+	if _, err := db.Exec(metaSchema); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(metaSchema); err != nil {
-		return err
-	}
-
-	var name string
-	err = tx.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'histories'`).Scan(&name)
-	switch {
-	case err == nil:
-		legacy, err := loadLegacy(tx)
-		if err != nil {
-			return err
-		}
-		if legacy != nil {
-			if err := saveHistory(tx, *legacy); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.Exec(`DROP TABLE histories`); err != nil {
-			return err
-		}
-	case errors.Is(err, sql.ErrNoRows):
-		// fresh database, nothing to migrate
-	default:
-		return err
-	}
-
-	return tx.Commit()
-}
-
-// loadLegacy decodes the single JSON row used by the old storage format.
-func loadLegacy(tx *sql.Tx) (*History, error) {
-	var raw sql.NullString
-	err := tx.QueryRow(`SELECT history FROM histories WHERE id = 1`).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !raw.Valid || raw.String == "" {
-		return nil, nil
-	}
-
-	var h History
-	if err := json.Unmarshal([]byte(raw.String), &h); err != nil {
-		return nil, err
-	}
-	return &h, nil
+	return nil
 }
 
 // optionalJSON returns NULL unless present is true, so empty nested fields do
@@ -161,7 +108,7 @@ func nullString(s string) any {
 }
 
 // saveHistory replaces all stored entries with h. The caller owns the
-// transaction so the same code can be used by StorageSave and the migration.
+// transaction.
 func saveHistory(tx *sql.Tx, h History) error {
 	if _, err := tx.Exec(`DELETE FROM history_entries`); err != nil {
 		return err
