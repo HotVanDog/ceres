@@ -24,9 +24,9 @@ func (WakeupInspectTool) Name() string {
 }
 
 func (WakeupInspectTool) Description() string {
-	return "Inspect a specific wakeup by name to see its full details including description, schedule, prompts, timeout, and status. " +
+	return "Inspect a specific wakeup by name to see its full details including description, schedule, steps, timeout, and status. " +
 		"Use wakeup_list first to see which wakeups exist, then use this tool to examine a specific wakeup in detail. " +
-		"Returns all information about the wakeup including the complete prompts that will be sent when it fires."
+		"Returns all information about the wakeup including the task steps that will run when it fires."
 }
 
 func (WakeupInspectTool) Parameters() map[string]any {
@@ -79,29 +79,43 @@ func (WakeupInspectTool) Handler() tool.ToolHandler {
 			}
 		}
 
-		// Extract prompts from the task
-		prompts := make([]string, 0)
-		for _, prompt := range wakeup.Task().Prompts {
-			prompts = append(prompts, prompt.Text)
+		tasks := wakeup.Tasks()
+
+		type stepInfo struct {
+			Type   string `json:"type"`
+			Prompt string `json:"prompt,omitempty"`
+		}
+
+		steps := make([]stepInfo, 0, len(tasks))
+		timeout := ""
+		for _, tsk := range tasks {
+			if timeout == "" && tsk.Timeout > 0 {
+				timeout = tsk.Timeout.String()
+			}
+			step := stepInfo{Type: tsk.Tasktype.String()}
+			if len(tsk.Prompts) > 0 {
+				step.Prompt = tsk.Prompts[0].Text
+			}
+			steps = append(steps, step)
 		}
 
 		// Build the result
 		result := struct {
-			Name        string   `json:"name"`
-			Description string   `json:"description"`
-			FireAt      string   `json:"fire_at,omitempty"`
-			CronSpec    string   `json:"cron_spec,omitempty"`
-			Prompts     []string `json:"prompts"`
-			Timeout     string   `json:"timeout"`
-			Active     bool     `json:"active"`
-			CanDelete   bool     `json:"can_delete"`
+			Name        string     `json:"name"`
+			Description string     `json:"description"`
+			FireAt      string     `json:"fire_at,omitempty"`
+			CronSpec    string     `json:"cron_spec,omitempty"`
+			Steps       []stepInfo `json:"steps"`
+			Timeout     string     `json:"timeout,omitempty"`
+			Active      bool       `json:"active"`
+			CanDelete   bool       `json:"can_delete"`
 		}{
 			Name:        wakeup.Name(),
 			Description: wakeup.Description(),
 			CronSpec:    wakeup.CronSpec(),
-			Prompts:     prompts,
-			Timeout:     wakeup.Task().Timeout.String(),
-			Active:     wakeup.Running(),
+			Steps:       steps,
+			Timeout:     timeout,
+			Active:      wakeup.Running(),
 			CanDelete:   isInternal,
 		}
 

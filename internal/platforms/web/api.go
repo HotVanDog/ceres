@@ -304,9 +304,9 @@ func (w *Web) submitPrompt(rw http.ResponseWriter, agnt handles.AgentHandle, tex
 	}
 
 	tsk := task.TaskAskSingle(task.Prompt{Text: text, Images: images, Files: files}, w.messageTimeout)
-	result := agnt.SubmitTask(tsk)
+	results := agnt.SubmitTasks([]task.Task{tsk})
 	go func() {
-		if err := (<-result).Err; err != nil {
+		if err := (<-results[0]).Err; err != nil {
 			log.Printf("web: error while processing message: %v", err)
 		}
 	}()

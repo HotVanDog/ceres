@@ -23,13 +23,13 @@ func handleClear(agnt handles.AgentHandle, args []string) string {
 		return command.NoArgs("clear")
 	}
 
-	task := task.TaskClear(time.Minute)
-	result := agnt.(*agent.Agent).SubmitTask(task)
+	tsk := task.TaskClear(time.Minute)
+	results := agnt.(*agent.Agent).SubmitTasks([]task.Task{tsk})
 	go func() {
-		res := <- result		
+		res := <-results[0]
 		if res.Err != nil {
 			log.Printf("Error after submitting clear: %v", res.Err)
 		}
-	}();
+	}()
 	return "*Clear task has been submitted to the agents queue.*"
 }

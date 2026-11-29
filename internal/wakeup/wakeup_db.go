@@ -279,17 +279,13 @@ func nullStr(s string) any {
 
 // newPromptWakeUp builds a wakeup that runs prompt with the given timeout.
 // If clearHistory is true, the agent's history is cleared before executing
-// the prompt (TaskTypeClearAsk). If false, the prompt is appended to the
-// existing history (TaskTypeAsk).
+// the prompt. If false, the prompt is appended to the existing history.
 func newPromptWakeUp(name, description string, fireAt time.Time, cronSpec, prompt string, timeout time.Duration, clearHistory bool) *WakeUp {
-	var tsk task.Task
+	var tasks []task.Task
 	if clearHistory {
-		tsk = task.TaskClearAskMultiple(
-			[]task.Prompt{{Text: prompt}},
-			timeout,
-		)
+		tasks = task.TaskClearAskMultiple([]task.Prompt{{Text: prompt}}, timeout)
 	} else {
-		tsk = task.TaskAskSimple(prompt, timeout)
+		tasks = []task.Task{task.TaskAskSimple(prompt, timeout)}
 	}
-	return NewWakeUp(name, description, fireAt, cronSpec, tsk)
+	return NewWakeUp(name, description, fireAt, cronSpec, tasks)
 }

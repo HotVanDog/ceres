@@ -112,7 +112,7 @@ func (t *SubagentCallTool) callSubagents(ctx context.Context, tasks []subagentTa
 
 	for i, tsk := range tasks {
 		wg.Add(1)
-		go func(idx int, item subagentTask) {  // <-- Umbenannt zu "item"
+		go func(idx int, item subagentTask) { // <-- Umbenannt zu "item"
 			defer wg.Done()
 
 			// Validate: agent must not call itself
@@ -135,29 +135,44 @@ func (t *SubagentCallTool) callSubagents(ctx context.Context, tasks []subagentTa
 				return
 			}
 
-			// Build the task - ClearAsk so it starts fresh and only returns the final response
-			subTask := task.TaskClearAskMultiple(  // <-- "task" ist jetzt wieder das Package
+			// Build tasks - clear + ask so it starts fresh and only returns the final response
+			subTasks := task.TaskClearAskMultiple(
 				[]task.Prompt{{Text: prompt}},
 				timeout,
 			)
-			subTask.ParentCtx = ctx
+			for i := range subTasks {
+				subTasks[i].ParentCtx = ctx
+			}
 
 			// Submit and wait
-			ch := agnt.SubmitTask(subTask)
-			res := <-ch
-
-			if res.Err != nil {
-				results[idx] = callResult{agent: item.Agent, err: res.Err}
+			chs := agnt.SubmitTasks(subTasks)
+			if len(chs) != 2 {
+				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("unexpected subagent task batch size: %d", len(chs))}
 				return
 			}
 
-			if res.Interrupted {
+			clearRes := <-chs[0]
+			if clearRes.Err != nil {
+				results[idx] = callResult{agent: item.Agent, err: clearRes.Err}
+				return
+			}
+
+			askRes := <-chs[1]
+			if askRes.Err != nil {
+				results[idx] = callResult{agent: item.Agent, err: askRes.Err}
+				return
+			}
+			if askRes.Interrupted {
 				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("subagent was interrupted")}
 				return
 			}
 
 			// Extract only the final assistant message
-			filtered := res.Response.Filter(history.EntryTypeAssistant)
+			if askRes.Response == nil {
+				results[idx] = callResult{agent: item.Agent, output: "(empty response)"}
+				return
+			}
+			filtered := askRes.Response.Filter(history.EntryTypeAssistant)
 			if len(filtered.Entries) == 0 {
 				results[idx] = callResult{agent: item.Agent, output: "(empty response)"}
 				return

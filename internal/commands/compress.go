@@ -23,14 +23,14 @@ func handleCompress(agnt handles.AgentHandle, args []string) string {
 		return command.NoArgs("compress")
 	}
 
-	task := task.TaskCompression(30 * time.Minute)
-	result := agnt.(*agent.Agent).SubmitTask(task)
+	tsk := task.TaskCompression(30 * time.Minute)
+	results := agnt.(*agent.Agent).SubmitTasks([]task.Task{tsk})
 	go func() {
-		res := <- result		
+		res := <-results[0]
 		if res.Err != nil {
 			log.Printf("Error while after submitting compress: %v", res.Err)
 		}
-	}();
+	}()
 
 	return "*Compress task has been submitted to agent queue.*"
 }

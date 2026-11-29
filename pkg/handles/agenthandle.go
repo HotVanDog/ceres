@@ -70,7 +70,7 @@ type AgentHandle interface {
 	ImageMode() bool
 	SetImageMode(on bool)
 	State() AgentState
-	SubmitTask(task task.Task) <-chan task.TaskResult
+	SubmitTasks(tasks []task.Task) []<-chan task.TaskResult
 	ClientHandle() ClientHandle
 	CurrentTask() *task.Task
 	WakeupManager() *wakeup.Manager

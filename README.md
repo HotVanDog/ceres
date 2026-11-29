@@ -26,7 +26,7 @@ internal/
   agent/                Agent, task queue/worker, agent config (TOML)
   inference/            OpenAI client: streaming, tool calls, history compression
   history/              History data model + SQLite persistence (per agent)
-  task/                 Task types (ask, clear, clear_ask, compress)
+  task/                 Task types (ask, clear, compress, undo)
   wakeup/               Wakeup manager, scheduler, SQLite DB + TOML loader
   tools/                Tool implementations (bash, file_*, web_*, memory_sql, ...)
   platforms/discord/    Discord platform (gateway/DM, slash commands, agent selection)
@@ -42,7 +42,7 @@ database/               SQLite DBs (memory per agent, histories, wakeups)
 ## Core concepts
 
 - **Agent** – wraps an LLM client, a task queue, and a worker. Tasks are processed serially; new tasks land in the queue.
-- **Task** – the unit of work: `ask`, `clear`, `clear_ask`, or `compress`. Tool and wakeup results also flow through this model.
+- **Task** – the unit of work: `ask`, `clear`, `compress`, or `undo`. Tasks can be queued atomically as batches. Tool and wakeup results also flow through this model.
 - **Wakeup** – a scheduled task source (timer or cron) that sends a task to an agent.
 - **Tool** – a registered function with a JSON schema; invoked by the LLM, executed with the calling agent's handle (so sandbox tools resolve that agent's container).
 - **Platform** – a channel through which messages reach an agent (e.g. Discord) and responses go back.

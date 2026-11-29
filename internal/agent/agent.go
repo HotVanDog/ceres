@@ -54,7 +54,7 @@ func NewAgent(name, description, sandboxContainer string, client *inference.Clie
 		cronLib:          cronLib,
 	}
 
-	wakeups, err := wakeup.NewManager(name, agent.SubmitTask, cronLib)
+	wakeups, err := wakeup.NewManager(name, agent.SubmitTasks, cronLib)
 	if err != nil {
 		return nil, err
 	}

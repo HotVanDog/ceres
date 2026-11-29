@@ -49,11 +49,11 @@ func (agent *Agent) worker() {
 				agent.clearArtifacts()
 				agent.Client.ReplaceHistory(history.History{})
 				t.ResultCh <- task.TaskResult{Response: nil, Err: nil}
-			case task.TaskTypeAsk, task.TaskTypeClearAsk:
-				if t.Tasktype == task.TaskTypeClearAsk {
-					agent.clearArtifacts()
-					agent.Client.ReplaceHistory(history.History{})
-				}
+			case task.TaskTypeUndo:
+				undone := agent.Client.Snapshot().History
+				agent.Client.ReplaceHistory(undone.Undo())
+				t.ResultCh <- task.TaskResult{Response: nil, Err: nil}
+			case task.TaskTypeAsk:
 				var fullResp *history.History = &history.History{}
 				for _, promt := range t.Prompts {
 					resp, err, interrupted := agent.Client.AskStream(runCtx, promt, agent)
@@ -92,36 +92,49 @@ func (agent *Agent) clearArtifacts() {
 	}
 }
 
-// SubmitTask enqueues a new task and returns a channel that will receive its result.
-func (agent *Agent) SubmitTask(tsk task.Task) <-chan task.TaskResult {
-	resultCh := make(chan task.TaskResult, 1)
-
-	if inChain(tsk.ParentCtx, agent.name) {
-		resultCh <- task.TaskResult{
-			Err: fmt.Errorf("agent cycle detected: agent %q calls itself (directly or indirectly)", agent.name),
-		}
-		return resultCh
+// SubmitTasks enqueues tasks atomically and returns one result channel per task.
+func (agent *Agent) SubmitTasks(tasks []task.Task) []<-chan task.TaskResult {
+	results := make([]<-chan task.TaskResult, len(tasks))
+	if len(tasks) == 0 {
+		return results
 	}
 
-	tsk.ParentCtx = withAgent(tsk.ParentCtx, agent.name)
-
-	tsk.ResultCh = resultCh
-
+	prepared := make([]*task.Task, 0, len(tasks))
 	agent.mutex.Lock()
-	if agent.state == handles.AgentStateStopped {
-		agent.mutex.Unlock()
-		resultCh <- task.TaskResult{Err: errors.New("agent is stopped")}
-		return resultCh
+	stopped := agent.state == handles.AgentStateStopped
+	for i, tsk := range tasks {
+		resultCh := make(chan task.TaskResult, 1)
+		results[i] = resultCh
+		tsk.ResultCh = resultCh
+
+		if inChain(tsk.ParentCtx, agent.name) {
+			resultCh <- task.TaskResult{
+				Err: fmt.Errorf("agent cycle detected: agent %q calls itself (directly or indirectly)", agent.name),
+			}
+			continue
+		}
+		if stopped {
+			resultCh <- task.TaskResult{Err: errors.New("agent is stopped")}
+			continue
+		}
+
+		tsk.ParentCtx = withAgent(tsk.ParentCtx, agent.name)
+		taskCopy := tsk
+		prepared = append(prepared, &taskCopy)
 	}
-	agent.queue = append(agent.queue, &tsk)
+	if len(prepared) > 0 {
+		agent.queue = append(agent.queue, prepared...)
+	}
 	agent.mutex.Unlock()
 
-	// wake up the worker; non-blocking, since the worker drains the whole queue once woken
-	select {
-	case agent.workCh <- struct{}{}:
-	default:
+	if len(prepared) > 0 {
+		// wake up the worker; non-blocking, since the worker drains the whole queue once woken
+		select {
+		case agent.workCh <- struct{}{}:
+		default:
+		}
 	}
-	return resultCh
+	return results
 }
 
 type callChainKey struct{}

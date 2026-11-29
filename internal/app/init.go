@@ -161,6 +161,7 @@ func registerInternalCommands() {
 	command.Register(commands.NewImageModeCommand())
 	command.Register(commands.NewClearCommand())
 	command.Register(commands.NewCompressCommand())
+	command.Register(commands.NewUndoCommand())
 	command.Register(commands.NewInterruptCommand())
 	command.Register(commands.NewWakeupCommand())
 }

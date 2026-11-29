@@ -31,7 +31,7 @@ function finalizeStream() {
     renderFrame = 0;
   }
   const stick = nearBottom();
-  renderMarkdownInto(streamBubble, rawMarkdown);
+  renderMarkdownInto(streamBubble, rawMarkdown, true, streamType === ENTRY_TYPE.USER);
   const row = streamBubble.closest(".msg-row");
   if (row) {
     row.classList.remove("streaming");
@@ -49,7 +49,7 @@ function scheduleStreamRender() {
     renderFrame = 0;
     if (!streamBubble) return;
     const stick = nearBottom();
-    renderMarkdownInto(streamBubble, rawMarkdown, true);
+    renderMarkdownInto(streamBubble, rawMarkdown, true, streamType === ENTRY_TYPE.USER);
     if (stick) scrollToBottom();
   });
 }
@@ -98,7 +98,7 @@ function applySnapshot(frame) {
     applyEntry(entry, false);
   }
 
-  if (streamBubble) renderMarkdownInto(streamBubble, rawMarkdown);
+  if (streamBubble) renderMarkdownInto(streamBubble, rawMarkdown, true, streamType === ENTRY_TYPE.USER);
   // The snapshot is the only place that builds the empty state. Rendering it
   // earlier (on load, on agent switch, on reset) made the orbit flash briefly.
   renderEmptyState();

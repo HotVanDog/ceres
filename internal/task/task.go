@@ -2,6 +2,8 @@ package task
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/alex0esc/ceres/internal/history"
@@ -13,9 +15,39 @@ type TaskType int
 const (
 	TaskTypeAsk = iota
 	TaskTypeClear
-	TaskTypeClearAsk
 	TaskTypeCompress
+	TaskTypeUndo
 )
+
+func (t TaskType) String() string {
+	switch t {
+	case TaskTypeAsk:
+		return "ask"
+	case TaskTypeClear:
+		return "clear"
+	case TaskTypeCompress:
+		return "compress"
+	case TaskTypeUndo:
+		return "undo"
+	default:
+		return fmt.Sprintf("unknown(%d)", int(t))
+	}
+}
+
+func ParseTaskType(s string) (TaskType, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "ask":
+		return TaskTypeAsk, true
+	case "clear":
+		return TaskTypeClear, true
+	case "compress":
+		return TaskTypeCompress, true
+	case "undo":
+		return TaskTypeUndo, true
+	default:
+		return 0, false
+	}
+}
 
 type ImageInput struct {
 	Base64Image string
@@ -25,8 +57,8 @@ type ImageInput struct {
 // FileInput describes an artifact that was stored for this prompt. Token is
 // the on-disk filename and the id used in download links and file_download.
 type FileInput struct {
-	Token    string 
-	Filename string 
+	Token    string
+	Filename string
 	Size     int64
 }
 
@@ -53,8 +85,13 @@ func TaskAskSingle(promt Prompt, timeout time.Duration) Task {
 	return Task{Prompts: []Prompt{promt}, Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeAsk}
 }
 
-func TaskClearAskMultiple(promts []Prompt, timeout time.Duration) Task {
-	return Task{Prompts: promts, Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeClearAsk}
+func TaskClearAskMultiple(promts []Prompt, timeout time.Duration) []Task {
+	tasks := make([]Task, 0, len(promts)+1)
+	tasks = append(tasks, TaskClear(timeout))
+	for _, p := range promts {
+		tasks = append(tasks, TaskAskSingle(p, timeout))
+	}
+	return tasks
 }
 
 func TaskClear(timeout time.Duration) Task {
@@ -63,6 +100,10 @@ func TaskClear(timeout time.Duration) Task {
 
 func TaskCompression(timeout time.Duration) Task {
 	return Task{Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeCompress}
+}
+
+func TaskUndo(timeout time.Duration) Task {
+	return Task{Timeout: timeout, ParentCtx: context.Background(), Tasktype: TaskTypeUndo}
 }
 
 // result returned by submitTask

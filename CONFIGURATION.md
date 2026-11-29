@@ -242,16 +242,15 @@ repeatedly via a cron expression. Each entry is one `[[wakeups]]` table:
 | `description` | string          | no       | `""`    | Human-readable description. |
 | `fire_at`     | datetime        | one of both | –    | One-shot time in ISO 8601 / TOML datetime format, e.g. `2026-09-25T10:00:00Z`. |
 | `cron_spec`   | string          | one of both | –    | Cron expression for recurring wakeups, e.g. `"0 18 * * *"` for daily at 18:00. |
-| `task_type`   | string          | yes      | –       | What to do: `"ask"`, `"clear"`, `"clear_ask"`, or `"compress"`. |
-| `prompts`     | array of string | conditional | `[]` | Texts sent to the agent. Required (non-empty) for `ask` and `clear_ask`. |
+| `steps`       | array of array  | yes      | –       | Task steps executed in order. Each step is `["type"]` or `["ask", "prompt"]`. |
 | `timeout`     | string          | yes      | –       | Maximum task duration as a Go duration, e.g. `"30s"`, `"2m"`, `"1h"`. Must be positive. |
 
-Task types:
+Supported step types:
 
-- `ask` – send the prompts to the agent; the current chat history is kept.
-- `clear` – clear the agent's chat history, without sending a prompt.
-- `clear_ask` – clear the history first, then send the prompts.
-- `compress` – compress the agent's chat history to free context space.
+- `["ask", "prompt text"]` – send the prompt to the agent; the current chat history is kept.
+- `["clear"]` – clear the agent's chat history.
+- `["compress"]` – compress the agent's chat history to free context space.
+- `["undo"]` – remove the most recent user prompt and everything after it.
 
 Example:
 
@@ -261,8 +260,9 @@ Example:
   name = "daily_summary"
   description = "Ask for a summary every evening."
   cron_spec = "0 18 * * *"
-  task_type = "ask"
-  prompts = ["Summarize what happened today."]
+  steps = [
+    ["ask", "Summarize what happened today."],
+  ]
   timeout = "2m"
 
 [[wakeups]]
@@ -270,8 +270,10 @@ Example:
   name = "one_off_reminder"
   description = "Remind me once."
   fire_at = 2026-11-01T09:00:00Z
-  task_type = "clear_ask"
-  prompts = ["Start the day with a short plan."]
+  steps = [
+    ["clear"],
+    ["ask", "Start the day with a short plan."],
+  ]
   timeout = "1m"
 ```
 
@@ -279,8 +281,8 @@ Rules and notes:
 
 - Exactly one of `fire_at` and `cron_spec` must be set per entry.
 - Expired one-shot wakeups (`fire_at` in the past) are silently ignored.
-- Invalid entries (missing `agent_name`/`name`, invalid `timeout`, unknown
-  `task_type`, empty `prompts` where required) are a startup error.
+- Invalid entries (missing `agent_name`/`name`, invalid `timeout`, empty `steps`,
+  unknown task type, or invalid step shape) are a startup error.
 - Wakeups defined here are read-only for agents: they cannot be removed with the
   `wakeup_remove` tool. Only wakeups an agent created itself can be changed.
 - If `wakeups.toml` or the `wakeups` key does not exist, an example entry is

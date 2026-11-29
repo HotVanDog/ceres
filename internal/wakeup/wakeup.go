@@ -10,10 +10,10 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// SubmitFunc submits a task to an agent and returns a channel that receives
-// its result. It is meant to be the SubmitTask method of the agent (as a
-// method value, e.g. ag.SubmitTask), so this package never imports the agent.
-type SubmitFunc func(task.Task) <-chan task.TaskResult
+// SubmitFunc submits tasks to an agent and returns one result channel per task.
+// It is meant to be the SubmitTasks method of the agent (as a method value,
+// e.g. ag.SubmitTasks), so this package never imports the agent.
+type SubmitFunc func([]task.Task) []<-chan task.TaskResult
 
 // WakeUp wraps a single scheduled wakeup: either one-shot (fireAt set) or
 // recurring (cronSpec set).
@@ -22,7 +22,7 @@ type WakeUp struct {
 	description string
 	fireAt      time.Time
 	cronSpec    string
-	task        task.Task // list of prompts, worked through in order
+	tasks       []task.Task
 
 	mu      sync.Mutex
 	cron    *cron.Cron   // set once Start has registered the wakeup
@@ -36,14 +36,14 @@ func NewWakeUp(
 	description string,
 	fireAt time.Time,
 	cronSpec string,
-	task task.Task,
+	tasks []task.Task,
 ) *WakeUp {
 	return &WakeUp{
 		name:        name,
 		description: description,
 		fireAt:      fireAt,
 		cronSpec:    cronSpec,
-		task:        task,
+		tasks:       append([]task.Task(nil), tasks...),
 	}
 }
 
@@ -51,7 +51,7 @@ func (w *WakeUp) Name() string        { return w.name }
 func (w *WakeUp) Description() string { return w.description }
 func (w *WakeUp) FireAt() time.Time   { return w.fireAt }
 func (w *WakeUp) CronSpec() string    { return w.cronSpec }
-func (w *WakeUp) Task() task.Task     { return w.task }
+func (w *WakeUp) Tasks() []task.Task  { return append([]task.Task(nil), w.tasks...) }
 
 // Running reports whether the wakeup is currently scheduled (Start was
 // called and it hasn't fired/been stopped since).
@@ -70,9 +70,11 @@ func (w *WakeUp) Execute(submit SubmitFunc) {
 	}
 
 	go func() {
-		res := <-submit(w.task)
-		if res.Err != nil {
-			slog.Error(fmt.Sprintf("error while running wakeup %s: %v", w.name, res.Err))
+		for _, ch := range submit(w.tasks) {
+			res := <-ch
+			if res.Err != nil {
+				slog.Error(fmt.Sprintf("error while running wakeup %s: %v", w.name, res.Err))
+			}
 		}
 	}()
 }
@@ -91,7 +93,6 @@ func (w *WakeUp) Start(c *cron.Cron, submit SubmitFunc, afterFunc func()) error 
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
-
 
 	if w.cronSpec != "" {
 		id, err := c.AddFunc(w.cronSpec, func() { w.Execute(submit) })

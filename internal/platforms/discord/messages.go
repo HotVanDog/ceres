@@ -57,8 +57,8 @@ func (d *Discord) handleMessage(s *discordgo.Session, m *discordgo.MessageCreate
 		Images: attachments.Images,
 		Files:  attachments.Files,
 	}, d.messageTimeout)
-	resultCh := agent.SubmitTask(tsk)
-	result := <-resultCh
+	resultChs := agent.SubmitTasks([]task.Task{tsk})
+	result := <-resultChs[0]
 	close(stopTyping)
 	if result.Err != nil {
 		s.ChannelMessageSend(m.ChannelID, fmt.Sprintf("Error: %v", result.Err))

@@ -39,6 +39,14 @@ const mathExtensions = [
 
 if (window.marked) window.marked.use({ extensions: mathExtensions });
 
+const userMarked = (() => {
+  if (!window.marked || !window.marked.Marked) return null;
+  const m = new window.marked.Marked();
+  m.use({ extensions: mathExtensions });
+  m.use({ tokenizer: { code() { return undefined; } } });
+  return m;
+})();
+
 function enhanceCodeBlocks(root) {
   for (const pre of Array.from(root.querySelectorAll("pre"))) {
     if (pre.parentElement && pre.parentElement.classList.contains("code-wrap")) continue;
@@ -58,12 +66,13 @@ function enhanceCodeBlocks(root) {
   }
 }
 
-function renderMarkdownInto(node, text, highlight = true) {
-  if (!window.marked || !window.DOMPurify) {
+function renderMarkdownInto(node, text, highlight = true, userMessage = false) {
+  const parser = userMessage && userMarked ? userMarked : window.marked;
+  if (!parser || !window.DOMPurify) {
     node.textContent = text || "";
     return;
   }
-  node.innerHTML = window.DOMPurify.sanitize(window.marked.parse(text || ""));
+  node.innerHTML = window.DOMPurify.sanitize(parser.parse(text || ""));
   if (!highlight) return;
 
   if (window.hljs) {
@@ -373,7 +382,7 @@ function frozenBubble(entry) {
 
   switch (entry.type) {
     case ENTRY_TYPE.USER:
-      if (text) renderMarkdownInto(message.body, text);
+      if (text) renderMarkdownInto(message.body, text, true, true);
       else message.body.remove();
       appendUserImages(message.row, images);
       appendUserFiles(message.row, files);

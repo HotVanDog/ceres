@@ -32,13 +32,13 @@ type Manager struct {
 	cron      *cron.Cron
 	running   bool // StartAll was called and StopAll was not
 
-	internal  map[string]*WakeUp
+	internal map[string]*WakeUp
 	external map[string]*WakeUp
 }
 
 // NewManager loads the prompt wakeups of agentName from the agent's database
 // (database/<agent name>/persistent_data.db). submit is the agent's submit
-// function (its SubmitTask), cronLib schedules recurring wakeups. Nothing is
+// function (its SubmitTasks), cronLib schedules recurring wakeups. Nothing is
 // scheduled until StartAll.
 func NewManager(agentName string, submit SubmitFunc, cronLib *cron.Cron) (*Manager, error) {
 	if submit == nil {
@@ -54,7 +54,7 @@ func NewManager(agentName string, submit SubmitFunc, cronLib *cron.Cron) (*Manag
 		agentName: agentName,
 		submit:    submit,
 		cron:      cronLib,
-		internal:   internal,
+		internal:  internal,
 		external:  make(map[string]*WakeUp),
 	}, nil
 }
@@ -156,7 +156,6 @@ func (m *Manager) ListExternalWakeups() []*WakeUp {
 	return out
 }
 
-
 // AddPromptWakeup creates a wakeup that runs prompt, writes it to the wakeup
 // config (database) and adds it to the prompt wakeups. Set exactly one of
 // fireAt/cronSpec. timeout is the timeout of the wakeup's task (at least one
@@ -207,7 +206,6 @@ func (m *Manager) AddPromptWakeup(
 	return wu, nil
 }
 
-
 // RemovePromptWakeup deletes a prompt wakeup from the database and stops it.
 // External wakeups cannot be removed (ErrProtected), unknown names give
 // ErrNotFound.
@@ -233,7 +231,6 @@ func (m *Manager) RemovePromptWakeup(name string) error {
 	delete(m.internal, name)
 	return nil
 }
-
 
 // AddAll registers multiple wakeups that did not come from the wakeup config,
 // e.g. ones from the user's config file. They are not stored by the manager
@@ -262,12 +259,9 @@ func (m *Manager) AddAll(wus []*WakeUp) error {
 
 		m.external[wu.Name()] = wu
 	}
-	
+
 	return nil
 }
-
-
-
 
 // existsLocked reports whether name is taken in either list. The caller holds m.mu.
 func (m *Manager) existsLocked(name string) bool {
