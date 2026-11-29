@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -148,19 +147,9 @@ func (t *WebExtractTool) Handler() tool.ToolHandler {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+t.apiKey)
 
-		resp, err := t.client().Do(req)
+		respBytes, err := doJSONRequest(ctx, t.client(), req, "firecrawl")
 		if err != nil {
-			return "", fmt.Errorf("failed to reach firecrawl api: %w", err)
-		}
-		defer resp.Body.Close()
-
-		respBytes, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return "", fmt.Errorf("failed to read firecrawl response: %w", err)
-		}
-
-		if resp.StatusCode != http.StatusOK {
-			return "", fmt.Errorf("firecrawl returned status %s: %s", resp.Status, truncateStr(string(respBytes), 300))
+			return "", err
 		}
 
 		var parsed firecrawlScrapeResponse
@@ -210,9 +199,3 @@ func (t *WebExtractTool) Handler() tool.ToolHandler {
 	}
 }
 
-func truncateStr(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "..."
-}

@@ -62,17 +62,28 @@ func (d *Discord) agentListMessage() string {
 	return b.String()
 }
 
-// agentNameChoices provides autocomplete choices for /agent choose.
-func (d *Discord) agentNameChoices(current string) []*discordgo.ApplicationCommandOptionChoice {
+// nameChoices builds autocomplete choices from names, filtered by the current
+// input and capped at Discord's 25-choice limit. Duplicate names are ignored.
+func nameChoices(names []string, current string) []*discordgo.ApplicationCommandOptionChoice {
 	current = strings.ToLower(current)
 	choices := make([]*discordgo.ApplicationCommandOptionChoice, 0, 25)
-	for _, name := range slices.Sorted(maps.Keys(d.agents)) {
+	seen := make(map[string]bool, len(names))
+	for _, name := range names {
 		if len(choices) >= 25 {
 			break
 		}
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
 		if current == "" || strings.Contains(strings.ToLower(name), current) {
 			choices = append(choices, &discordgo.ApplicationCommandOptionChoice{Name: name, Value: name})
 		}
 	}
 	return choices
+}
+
+// agentNameChoices provides autocomplete choices for /agent choose.
+func (d *Discord) agentNameChoices(current string) []*discordgo.ApplicationCommandOptionChoice {
+	return nameChoices(slices.Sorted(maps.Keys(d.agents)), current)
 }

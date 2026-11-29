@@ -253,11 +253,7 @@ func memorySQLSelect(ctx context.Context, db *sql.DB, maxRows, maxCols int, quer
 }
 
 func memorySQLMarshal(v any) (string, error) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "", fmt.Errorf("memory_sql: failed to marshal result: %w", err)
-	}
-	return string(b), nil
+	return marshalResult("memory_sql", v)
 }
 
 // ---------------------------------------------------------------------------

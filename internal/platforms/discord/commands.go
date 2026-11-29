@@ -2,7 +2,6 @@ package discord
 
 import (
 	"log"
-	"strings"
 
 	"github.com/alex0esc/ceres/pkg/command"
 	"github.com/bwmarrin/discordgo"
@@ -96,22 +95,23 @@ func agentApplicationCommand() *discordgo.ApplicationCommand {
 	}
 }
 
-// interactionCommandText rebuilds the textual slash command from an interaction
-// so it can be fed straight into command.CheckCommand, keeping behavior and
-// error messages identical to the TUI and plain-text path.
-func interactionCommandText(data discordgo.ApplicationCommandInteractionData) string {
-	parts := []string{"/" + data.Name}
+// interactionCommandArgs converts a slash-command interaction into the typed
+// command name and argument list. Discord already delivers separated option
+// values, so they must not be serialized into text and parsed back: a value may
+// contain whitespace and any quote character and still stays a single argument.
+func interactionCommandArgs(data discordgo.ApplicationCommandInteractionData) (string, []string) {
+	args := make([]string, 0, len(data.Options)+2)
 	for _, opt := range data.Options {
 		if opt.Type == discordgo.ApplicationCommandOptionSubCommand {
-			parts = append(parts, opt.Name)
+			args = append(args, opt.Name)
 			for _, arg := range opt.Options {
-				parts = append(parts, quoteArg(stringOptionValue(arg)))
+				args = append(args, stringOptionValue(arg))
 			}
 			continue
 		}
-		parts = append(parts, quoteArg(stringOptionValue(opt)))
+		args = append(args, stringOptionValue(opt))
 	}
-	return strings.Join(parts, " ")
+	return data.Name, args
 }
 
 // stringOptionValue extracts a string option value, returning "" for others.
@@ -120,16 +120,4 @@ func stringOptionValue(opt *discordgo.ApplicationCommandInteractionDataOption) s
 		return s
 	}
 	return ""
-}
-
-// quoteArg wraps a value in double quotes when it contains whitespace, so it
-// survives the command argument splitter as a single argument.
-func quoteArg(v string) string {
-	if v == "" {
-		return `""`
-	}
-	if strings.ContainsAny(v, " \t\n\"") {
-		return `"` + strings.ReplaceAll(v, `"`, "") + `"`
-	}
-	return v
 }

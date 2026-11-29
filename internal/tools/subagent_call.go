@@ -44,8 +44,7 @@ func (t *SubagentCallTool) Parameters() map[string]any {
 		"properties": map[string]any{
 			"tasks": map[string]any{
 				"type":        "array",
-				"minItems":    1,
-				"description": "List of tasks to delegate. Each task has an 'agent' (subagent name) and a 'prompt' (the task to execute). Tasks run in parallel.",
+				"description": "List of tasks to delegate. Must contain at least one task. Each task has an 'agent' (subagent name) and a 'prompt' (the task to execute). Tasks run in parallel.",
 				"items": map[string]any{
 					"type": "object",
 					"properties": map[string]any{

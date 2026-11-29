@@ -3,7 +3,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -106,11 +105,6 @@ func (t WakeupListTool) Handler() tool.ToolHandler {
 			External: external,
 		}
 
-		out, err := json.Marshal(result)
-		if err != nil {
-			return "", fmt.Errorf("wakeup_list: failed to marshal result: %w", err)
-		}
-
-		return string(out), nil
+		return marshalResult("wakeup_list", result)
 	}
 }

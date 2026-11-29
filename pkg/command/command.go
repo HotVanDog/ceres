@@ -124,9 +124,17 @@ func CheckCommand(agent handles.AgentHandle, cmdText string) (bool, string) {
 		// only "/" was entered without a command name
 		return false, ""
 	}
-	name := strings.ToLower(fields[0])
-	args := fields[1:]
+	return Run(agent, fields[0], fields[1:])
+}
 
+// Run executes a registered command by its top-level name with already-parsed
+// arguments. name is matched case-insensitively; args must not contain the
+// command name itself. Platforms that receive the command name and arguments
+// as separate values (e.g. Discord slash commands) use this instead of
+// serializing them into text and parsing that text back with splitArgs, so
+// values may contain whitespace and any quote character unchanged.
+func Run(agent handles.AgentHandle, name string, args []string) (bool, string) {
+	name = strings.ToLower(name)
 	cmd, ok := registry[name]
 	if !ok {
 		return true, fmt.Sprintf("Unknown command: /%s.\nRun /help to see all available commands.", name)

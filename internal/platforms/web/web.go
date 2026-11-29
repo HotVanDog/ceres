@@ -43,7 +43,6 @@ var upgrader = websocket.Upgrader{
 type Web struct {
 	addr           string
 	defaultAgent   string
-	showReasoning  bool
 	messageTimeout time.Duration
 
 	mu     sync.Mutex
@@ -58,7 +57,6 @@ func NewWeb() *Web {
 	return &Web{
 		addr:           config.ReadEntry(cfg, "web.addr", "127.0.0.1:8080"),
 		defaultAgent:   config.ReadEntry(cfg, "web.default_agent", ""),
-		showReasoning:  config.ReadEntry(cfg, "web.show_reasoning", true),
 		messageTimeout: config.ReadEntry(cfg, "web.message_timeout", time.Hour),
 	}
 }
@@ -239,8 +237,18 @@ func (w *Web) handleWebSocket(rw http.ResponseWriter, req *http.Request) {
 	snap, sub := client.SnapshotAndSubscribe(stream.DefaultBuffer)
 	defer sub.Close()
 
-	if err := conn.WriteJSON(snapshotFrame(agnt.Name(), snap, w.showReasoning)); err != nil {
+	if err := conn.WriteJSON(snapshotFrame(agnt.Name(), snap)); err != nil {
 		return
+	}
+
+	// A bare reset leaves the browser with an empty chat until the next token
+	// arrives. Both the overflow and the compression path must therefore
+	// rebuild the view immediately from the current state.
+	sendReset := func() error {
+		if err := conn.WriteJSON(frame{Type: frameReset}); err != nil {
+			return err
+		}
+		return conn.WriteJSON(snapshotFrame(agnt.Name(), client.Snapshot()))
 	}
 
 	// Reading is only needed to notice client disconnects; the browser does not
@@ -263,26 +271,21 @@ func (w *Web) handleWebSocket(rw http.ResponseWriter, req *http.Request) {
 		case token, ok := <-sub.Tokens():
 			if !ok {
 				if errors.Is(sub.Err(), stream.ErrOverflow) {
-					_ = conn.WriteJSON(frame{Type: frameReset})
+					_ = sendReset()
 				}
 				return
 			}
 			if token.Type == history.TokenTypeResetChat {
 				// Compression replaced the history in one critical section before
-				// publishing this token. Clearing alone would leave an empty chat,
-				// so follow the reset with a fresh snapshot that rebuilds it from
-				// the compressed history (and any partial answer still streaming).
-				if err := conn.WriteJSON(frame{Type: frameReset}); err != nil {
-					return
-				}
-				snap := client.Snapshot()
-				if err := conn.WriteJSON(snapshotFrame(agnt.Name(), snap, w.showReasoning)); err != nil {
+				// publishing this token; rebuild from the compressed history and
+				// any partial answer still streaming.
+				if err := sendReset(); err != nil {
 					return
 				}
 				continue
 			}
 
-			f, send := tokenFrame(token, w.showReasoning)
+			f, send := tokenFrame(token)
 			if !send {
 				continue
 			}

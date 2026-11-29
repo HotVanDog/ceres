@@ -158,31 +158,13 @@ function openImageViewer(img) {
   const mimeType = img.mime_type || "image/png";
   const blob = base64ToBlob(img.base64, mimeType);
   const url = URL.createObjectURL(blob);
-  const viewer = window.open("", "_blank");
-  if (!viewer) {
-    URL.revokeObjectURL(url);
-    showError("Could not open the image viewer. Allow popups for this site.");
-    return;
-  }
-
-  const filename = imageFilename(img);
-  viewer.document.open();
-  viewer.document.write(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${filename}</title>
-<style>
-  html,body{margin:0;height:100%;background:#0b0d0c;color:#d0c3c6;font-family:system-ui,sans-serif}
+  const filename = escapeHtml(imageFilename(img));
+  openViewer(filename, `
   body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;box-sizing:border-box}
-  img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain;border-radius:8px}
-  .bar{display:flex;gap:10px}
-  .bar a,.bar button{padding:8px 14px;border-radius:10px;border:1px solid transparent;background:#927418;color:#000;font:600 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}
-  .bar button{background:#111312;color:#d0c3c6;border-color:rgba(208,195,198,.22)}
-</style></head><body>
+  img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain;border-radius:8px}`, `
   <img src="${url}" alt="Full size image">
-  <div class="bar"><a href="${url}" download="${filename}">Download</a><button onclick="window.close()">Close</button></div>
-</body></html>`);
-  viewer.document.close();
-  try { viewer.addEventListener("beforeunload", () => URL.revokeObjectURL(url)); }
-  catch (err) { /* the blob URL dies with the opener */ }
+  <div class="bar"><a href="${url}" download="${filename}">Download</a><button onclick="window.close()">Close</button></div>`,
+    () => URL.revokeObjectURL(url));
 }
 
 function makeImage(img) {

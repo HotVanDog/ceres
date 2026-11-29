@@ -85,10 +85,6 @@ func (ExecuteCodeTool) Handler() tool.ToolHandler {
 			Stderr:   stderr,
 			ExitCode: exitCode,
 		}
-		result, err := json.Marshal(out)
-		if err != nil {
-			return "", fmt.Errorf("execute_code: failed to marshal result: %w", err)
-		}
-		return string(result), nil
+		return marshalResult("execute_code", out)
 	}
 }

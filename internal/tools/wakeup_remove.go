@@ -81,11 +81,6 @@ func (WakeupRemoveTool) Handler() tool.ToolHandler {
 			Name   string `json:"name"`
 		}{Status: "removed", Name: name}
 
-		out, err := json.Marshal(result)
-		if err != nil {
-			return "", fmt.Errorf("wakeup_remove: failed to marshal result: %w", err)
-		}
-
-		return string(out), nil
+		return marshalResult("wakeup_remove", result)
 	}
 }

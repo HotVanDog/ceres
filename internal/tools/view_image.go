@@ -118,12 +118,7 @@ func (ViewImageTool) Handler() tool.ToolHandler {
 			Message: fmt.Sprintf("view_image succeeded: %d image(s) were appended to the chat.", len(infos)),
 		}
 
-		result, err := json.Marshal(out)
-		if err != nil {
-			return "", fmt.Errorf("view_image: failed to marshal result: %w", err)
-		}
-
-		return string(result), nil
+		return marshalResult("view_image", out)
 	}
 }
 

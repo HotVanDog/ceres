@@ -79,7 +79,9 @@ func (d *Discord) handleMessage(s *discordgo.Session, m *discordgo.MessageCreate
 	}()
 
 	if len(files) == 0 {
-		tools.SendChunked(s, m.ChannelID, reply)
+		if err := tools.SendChunked(s, m.ChannelID, reply); err != nil {
+			log.Printf("discord: failed to send reply: %v", err)
+		}
 	} else if len(reply) <= 2000 {
 		_, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{
 			Content: reply,
@@ -91,7 +93,9 @@ func (d *Discord) handleMessage(s *discordgo.Session, m *discordgo.MessageCreate
 	} else {
 		// MessageSend has a 2000 character limit; send the text chunked and
 		// the files in a separate message.
-		tools.SendChunked(s, m.ChannelID, reply)
+		if err := tools.SendChunked(s, m.ChannelID, reply); err != nil {
+			log.Printf("discord: failed to send reply: %v", err)
+		}
 		if _, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{Files: files}); err != nil {
 			log.Printf("discord: failed to send files: %v\n", err)
 		}

@@ -107,11 +107,7 @@ func (t FileReadTool) Handler() tool.ToolHandler {
 			Path:    args.Path,
 			Content: content,
 		}
-		result, err := json.Marshal(out)
-		if err != nil {
-			return "", fmt.Errorf("file_read: failed to marshal result: %w", err)
-		}
-		return string(result), nil
+		return marshalResult("file_read", out)
 	}
 }
 

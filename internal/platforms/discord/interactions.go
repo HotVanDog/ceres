@@ -3,7 +3,6 @@ package discord
 import (
 	"fmt"
 	"log"
-	"strings"
 
 	"github.com/alex0esc/ceres/internal/tools"
 	"github.com/alex0esc/ceres/pkg/command"
@@ -31,8 +30,8 @@ func (d *Discord) handleInteraction(s *discordgo.Session, i *discordgo.Interacti
 		if !ok {
 			return
 		}
-		text := interactionCommandText(data)
-		if handled, msg := command.CheckCommand(agent, text); handled {
+		name, args := interactionCommandArgs(data)
+		if handled, msg := command.Run(agent, name, args); handled {
 			d.respondCommand(s, i, msg)
 		}
 
@@ -102,7 +101,9 @@ func (d *Discord) respondCommand(s *discordgo.Session, i *discordgo.InteractionC
 	if err := s.InteractionResponseDelete(i.Interaction); err != nil {
 		log.Printf("discord: failed to clear interaction placeholder: %v", err)
 	}
-	tools.SendChunked(s, i.ChannelID, msg)
+	if err := tools.SendChunked(s, i.ChannelID, msg); err != nil {
+		log.Printf("discord: failed to send command response: %v", err)
+	}
 }
 
 // interactionUserID returns the id of the user who triggered the interaction,
@@ -120,29 +121,19 @@ func interactionUserID(i *discordgo.Interaction) string {
 // autocompleteChoices returns the wakeup names matching the currently focused
 // option, so /wakeup run offers them as choices.
 func autocompleteChoices(data discordgo.ApplicationCommandInteractionData, agent handles.AgentHandle) []*discordgo.ApplicationCommandOptionChoice {
-	current := strings.ToLower(focusedOptionValue(data))
-
 	mgr := agent.WakeupManager()
 	if mgr == nil {
 		return nil
 	}
 
-	choices := make([]*discordgo.ApplicationCommandOptionChoice, 0, 25)
-	add := func(name string) {
-		if len(choices) >= 25 {
-			return
-		}
-		if current == "" || strings.Contains(strings.ToLower(name), current) {
-			choices = append(choices, &discordgo.ApplicationCommandOptionChoice{Name: name, Value: name})
-		}
-	}
+	names := make([]string, 0)
 	for _, w := range mgr.ListInternalWakeups() {
-		add(w.Name())
+		names = append(names, w.Name())
 	}
 	for _, w := range mgr.ListExternalWakeups() {
-		add(w.Name())
+		names = append(names, w.Name())
 	}
-	return choices
+	return nameChoices(names, focusedOptionValue(data))
 }
 
 // focusedOptionValue returns the value of the option the user is currently

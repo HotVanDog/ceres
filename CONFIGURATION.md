@@ -40,7 +40,6 @@ Process-wide settings. Everything here applies to all agents.
 | `tui.show_reasoning`                     | bool            | `true`  | Show the model's reasoning output in the TUI. |
 | `web.addr`                               | string          | `"127.0.0.1:8080"` | Address the web platform listens on. |
 | `web.default_agent`                      | string          | `""`    | Initial agent for web clients; empty means the alphabetically first agent. Browsers can switch agents via the sidebar and remember the choice locally. |
-| `web.show_reasoning`                     | bool            | `true`  | Send reasoning entries to the browser. |
 | `web.message_timeout`                    | duration        | `"1h0m0s"` | Timeout for messages submitted from the browser. |
 | `discord.default_agent`                  | string          | `"Ceres"` | Default agent that answers on Discord. Can be changed per DM with `/agent choose`. |
 | `discord.bot_token`                      | string          | `"<token>"` | Discord bot token. |
@@ -62,7 +61,6 @@ timezone = "Local"
 [web]
   addr = "127.0.0.1:8080"
   default_agent = ""
-  show_reasoning = true
   message_timeout = "1h0m0s"
 
 [tool_settings]

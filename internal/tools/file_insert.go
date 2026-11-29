@@ -79,12 +79,11 @@ func (t FileInsertTool) fileInsert(ctx context.Context, containerName, path stri
 
 	// Helper to format the tool response JSON
 	respond := func(linesAdded int) (string, error) {
-		b, _ := json.Marshal(map[string]any{
+		return marshalResult("file_insert", map[string]any{
 			"path":                 path,
 			"inserted_before_line": line,
 			"lines_added":          linesAdded,
 		})
-		return string(b), nil
 	}
 
 	// Early exit if content is empty

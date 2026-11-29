@@ -64,15 +64,17 @@ func (WakeupAddTool) Parameters() map[string]any {
 				"description": "The prompt message sent when the wakeup fires.",
 			},
 			"fire_at": map[string]any{
-				"type":        "string",
-				"description": "RFC3339 timestamp for one-shot wakeup (e.g. \"2026-10-24T22:05:00+02:00\"). Mutually exclusive with cron_spec.",
+				"type":        []string{"string", "null"},
+				"description": "RFC3339 timestamp for one-shot wakeup (e.g. \"2026-10-24T22:05:00+02:00\"). Mutually exclusive with cron_spec. May be null.",
 			},
 			"cron_spec": map[string]any{
-				"type":        "string",
-				"description": "Cron schedule for recurring wakeup (e.g. \"0 9 * * 1-5\"). Mutually exclusive with fire_at.",
+				"type":        []string{"string", "null"},
+				"description": "Cron schedule for recurring wakeup (e.g. \"0 9 * * 1-5\"). Mutually exclusive with fire_at. May be null.",
 			},
 		},
-		"required":             []string{"name", "description", "prompt"},
+		// Strict mode requires every property to be listed as required.
+		// Exactly one of fire_at and cron_spec must be non-null at runtime.
+		"required":             []string{"name", "description", "prompt", "fire_at", "cron_spec"},
 		"additionalProperties": false,
 	}
 }
@@ -161,11 +163,6 @@ func (t WakeupAddTool) Handler() tool.ToolHandler {
 			Name   string `json:"name"`
 		}{Status: "created", Name: name}
 
-		out, err := json.Marshal(result)
-		if err != nil {
-			return "", fmt.Errorf("wakeup_add: failed to marshal result: %w", err)
-		}
-
-		return string(out), nil
+		return marshalResult("wakeup_add", result)
 	}
 }

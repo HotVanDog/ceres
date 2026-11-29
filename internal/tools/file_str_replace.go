@@ -134,9 +134,5 @@ func (t FileStrReplaceTool) fileStrReplace(ctx context.Context, containerName, p
 		Path:    path,
 		Success: true,
 	}
-	result, err := json.Marshal(out)
-	if err != nil {
-		return "", fmt.Errorf("file_str_replace: failed to marshal result: %w", err)
-	}
-	return string(result), nil
+	return marshalResult("file_str_replace", out)
 }

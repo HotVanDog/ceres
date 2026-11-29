@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -124,19 +123,9 @@ func (t *SearxngTool) Handler() tool.ToolHandler {
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "agent-tool/searxng")
 
-		resp, err := t.client().Do(req)
+		body, err := doJSONRequest(ctx, t.client(), req, "searxng")
 		if err != nil {
-			return "", fmt.Errorf("failed to reach searxng instance: %w", err)
-		}
-		defer resp.Body.Close()
-
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return "", fmt.Errorf("failed to read searxng response: %w", err)
-		}
-
-		if resp.StatusCode != http.StatusOK {
-			return "", fmt.Errorf("searxng returned status %s: %s", resp.Status, truncate(string(body), 300))
+			return "", err
 		}
 
 		var parsed searxngResponse
@@ -166,9 +155,3 @@ func (t *SearxngTool) Handler() tool.ToolHandler {
 	}
 }
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "..."
-}

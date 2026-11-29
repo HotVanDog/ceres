@@ -399,6 +399,35 @@ function showError(message) {
   scrollToBottom();
 }
 
+// Shared shell for the standalone image/file popups. Callers supply the title,
+// their extra CSS and the body HTML; onClose is optional (e.g. to revoke a blob
+// URL). Titles and values inserted into the HTML must already be escaped.
+function openViewer(title, bodyCss, bodyHtml, onClose) {
+  const viewer = window.open("", "_blank");
+  if (!viewer) {
+    if (onClose) onClose();
+    showError("Could not open the viewer. Allow popups for this site.");
+    return;
+  }
+  viewer.document.open();
+  viewer.document.write(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${title}</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0d0c;color:#d0c3c6;font-family:system-ui,sans-serif}
+  .bar{display:flex;gap:10px}
+  .bar a,.bar button{padding:8px 14px;border-radius:10px;border:1px solid transparent;background:#927418;color:#000;font:600 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}
+  .bar button{background:#111312;color:#d0c3c6;border-color:rgba(208,195,198,.22)}
+${bodyCss}
+</style></head><body>
+${bodyHtml}
+</body></html>`);
+  viewer.document.close();
+  if (onClose) {
+    try { viewer.addEventListener("beforeunload", onClose); }
+    catch (err) { /* the blob URL dies with the opener */ }
+  }
+}
+
 function appendCommandResult(text) {
   // Commands are answered over HTTP, not by a streamed token.
   pendingOwnScroll = false;

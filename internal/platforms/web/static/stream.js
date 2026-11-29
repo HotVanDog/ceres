@@ -60,6 +60,24 @@ function mountFrozen(bubble) {
   if (bubble && bubble.parentElement !== chatInner) chatInner.appendChild(bubble);
 }
 
+// Route one entry to the right renderer. Snapshots replay several entries at
+// once and render once at the end (schedule=false); live deltas queue an
+// incremental render (schedule=true).
+function applyEntry(entry, schedule) {
+  if (hasAttachments(entry)) {
+    finalizeStream();
+    mountFrozen(frozenBubble(entry));
+  } else if (TEXT_TYPES.has(entry.type)) {
+    if (streamBubble && streamType !== entry.type) finalizeStream();
+    if (!streamBubble) startStream(entry.type);
+    rawMarkdown += entryText(entry);
+    if (schedule) scheduleStreamRender();
+  } else {
+    finalizeStream();
+    mountFrozen(frozenBubble(entry));
+  }
+}
+
 function applySnapshot(frame) {
   finalizeStream();
   resetToolBlocks();
@@ -75,17 +93,7 @@ function applySnapshot(frame) {
   // partial message, so the view matches what other clients see.
   for (const entry of frame.partial || []) {
     if (!showReasoning && entry.type === ENTRY_TYPE.REASONING) continue;
-    if (hasAttachments(entry)) {
-      finalizeStream();
-      mountFrozen(frozenBubble(entry));
-    } else if (TEXT_TYPES.has(entry.type)) {
-      if (streamBubble && streamType !== entry.type) finalizeStream();
-      if (!streamBubble) startStream(entry.type);
-      rawMarkdown += entryText(entry);
-    } else {
-      finalizeStream();
-      mountFrozen(frozenBubble(entry));
-    }
+    applyEntry(entry, false);
   }
 
   if (streamBubble) renderMarkdownInto(streamBubble, rawMarkdown);
@@ -109,18 +117,7 @@ function applyDelta(entry) {
 
   // A user token can carry text, images and files at once. Attachments are
   // rendered as a static bubble, never as streamed markdown text.
-  if (hasAttachments(entry)) {
-    finalizeStream();
-    mountFrozen(frozenBubble(entry));
-  } else if (TEXT_TYPES.has(entry.type)) {
-    if (streamBubble && streamType !== entry.type) finalizeStream();
-    if (!streamBubble) startStream(entry.type);
-    rawMarkdown += entryText(entry);
-    scheduleStreamRender();
-  } else {
-    finalizeStream();
-    mountFrozen(frozenBubble(entry));
-  }
+  applyEntry(entry, true);
 
   if (stick) scrollToBottom();
 }

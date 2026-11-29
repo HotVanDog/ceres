@@ -28,23 +28,12 @@ type frame struct {
 	Message     string          `json:"message,omitempty"`
 }
 
-// snapshotFrame converts a client snapshot into the initial frame. Reasoning
-// entries are omitted when the web platform is configured to hide them.
-func snapshotFrame(agentName string, snap stream.Snapshot, showReasoning bool) frame {
-	entries := make([]history.Entry, 0, len(snap.History.Entries))
-	for _, entry := range snap.History.Entries {
-		if !showReasoning && entry.Type == history.EntryTypeReasoning {
-			continue
-		}
-		entries = append(entries, entry)
-	}
-
+// snapshotFrame converts a client snapshot into the initial frame. All entries
+// are sent; whether reasoning is shown is a browser-only display setting.
+func snapshotFrame(agentName string, snap stream.Snapshot) frame {
 	partial := make([]history.Entry, 0, len(snap.Partial))
 	for _, token := range snap.Partial {
 		if token.Type == history.TokenTypeResetChat {
-			continue
-		}
-		if !showReasoning && token.Type == history.EntryTypeReasoning {
 			continue
 		}
 		partial = append(partial, token)
@@ -53,7 +42,7 @@ func snapshotFrame(agentName string, snap stream.Snapshot, showReasoning bool) f
 	return frame{
 		Type:        frameSnapshot,
 		Agent:       agentName,
-		Entries:     entries,
+		Entries:     snap.History.Entries,
 		Partial:     partial,
 		Compressing: snap.Compressing,
 	}
@@ -61,16 +50,12 @@ func snapshotFrame(agentName string, snap stream.Snapshot, showReasoning bool) f
 
 // tokenFrame converts one live token into a frame. Lifecycle tokens become
 // their own frame types; everything else is a delta carrying the raw entry.
-func tokenFrame(token history.Token, showReasoning bool) (frame, bool) {
+func tokenFrame(token history.Token) (frame, bool) {
 	switch token.Type {
 	case history.TokenTypeEndOfSequence:
 		return frame{Type: frameMessageEnd}, true
 	case history.TokenTypeResetChat:
 		return frame{Type: frameReset}, true
-	case history.EntryTypeReasoning:
-		if !showReasoning {
-			return frame{}, false
-		}
 	}
 
 	entry := token.Copy()

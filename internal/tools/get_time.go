@@ -104,10 +104,6 @@ func (t GetTimeTool) Handler() tool.ToolHandler {
 			Formatted: now.Format("Monday, 02 January 2006 15:04:05 MST"),
 		}
 
-		result, err := json.Marshal(out)
-		if err != nil {
-			return "", fmt.Errorf("get_time: failed to marshal result: %w", err)
-		}
-		return string(result), nil
+		return marshalResult("get_time", out)
 	}
 }

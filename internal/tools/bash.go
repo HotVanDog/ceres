@@ -111,10 +111,6 @@ func (BashTool) Handler() tool.ToolHandler {
 			Stderr:   stderr,
 			ExitCode: exitCode,
 		}
-		result, err := json.Marshal(out)
-		if err != nil {
-			return "", fmt.Errorf("bash: failed to marshal result: %w", err)
-		}
-		return string(result), nil
+		return marshalResult("bash", out)
 	}
 }

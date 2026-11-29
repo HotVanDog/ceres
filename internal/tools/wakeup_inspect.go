@@ -109,11 +109,6 @@ func (WakeupInspectTool) Handler() tool.ToolHandler {
 			result.FireAt = fireAt.Format(time.RFC3339)
 		}
 
-		out, err := json.Marshal(result)
-		if err != nil {
-			return "", fmt.Errorf("wakeup_inspect: failed to marshal result: %w", err)
-		}
-
-		return string(out), nil
+		return marshalResult("wakeup_inspect", result)
 	}
 }

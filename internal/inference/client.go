@@ -2,6 +2,7 @@ package inference
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -141,13 +142,13 @@ func (client *Client) handleToolCalls(ctx context.Context, output []responses.Re
 
 		var result string
 		if !ok {
-			result = fmt.Sprintf(`{"error": "unknown tool %q"}`, v.Name)
+			result = toolErrorResult(fmt.Sprintf("unknown tool %q", v.Name))
 		} else {
 			out, err := t.Handler()(ctx, v.Arguments, handle)
 			if err != nil {
-				result = fmt.Sprintf(`{"error": %q}`, err.Error())
+				result = toolErrorResult(err.Error())
 			} else if len_out := len(out); len_out > client.MaxToolResultChars {
-				result = fmt.Sprintf(`{"error": tool result is too large, max is %d, but was %d}`, client.MaxToolResultChars, len_out)
+				result = toolErrorResult(fmt.Sprintf("tool result is too large, max is %d, but was %d", client.MaxToolResultChars, len_out))
 			} else {
 				result = out
 			}
@@ -168,6 +169,16 @@ func (client *Client) handleToolCalls(ctx context.Context, output []responses.Re
 	}
 
 	return foundCall
+}
+
+// toolErrorResult builds a valid JSON tool result from an error message.
+// fmt.Sprintf with %q would emit Go escapes (e.g. \xNN) that are not valid JSON.
+func toolErrorResult(msg string) string {
+	b, err := json.Marshal(map[string]string{"error": msg})
+	if err != nil {
+		return `{"error":"failed to encode tool error"}`
+	}
+	return string(b)
 }
 
 // get answer streamed; tokens are published to all subscribers, partialAnswer
