@@ -30,12 +30,14 @@ function finalizeStream() {
     cancelAnimationFrame(renderFrame);
     renderFrame = 0;
   }
+  const stick = nearBottom();
   renderMarkdownInto(streamBubble, rawMarkdown);
   const row = streamBubble.closest(".msg-row");
   if (row) {
     row.classList.remove("streaming");
     stampMessageTime(row, Date.now());
   }
+  if (stick) scrollToBottom();
   streamBubble = null;
   streamType = null;
   rawMarkdown = "";
