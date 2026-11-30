@@ -72,25 +72,39 @@ function renderMarkdownInto(node, text, highlight = true, userMessage = false) {
     node.textContent = text || "";
     return;
   }
-  node.innerHTML = window.DOMPurify.sanitize(parser.parse(text || ""));
-  if (!highlight) return;
+  const html = window.DOMPurify.sanitize(parser.parse(text || ""));
+  try {
+    const target = document.createElement("div");
+    target.innerHTML = html;
 
-  if (window.hljs) {
-    for (const code of node.querySelectorAll("pre code")) window.hljs.highlightElement(code);
+    if (highlight) {
+      if (window.hljs) {
+        for (const code of target.querySelectorAll("pre code")) window.hljs.highlightElement(code);
+      }
+      if (typeof window.renderMathInElement === "function") {
+        window.renderMathInElement(target, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false },
+            { left: "\\(", right: "\\)", display: false },
+            { left: "\\[", right: "\\]", display: true },
+          ],
+          ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+          throwOnError: false,
+        });
+      }
+      enhanceCodeBlocks(target);
+    }
+
+    if (typeof window.morphdom === "function") {
+      window.morphdom(node, target, { childrenOnly: true });
+    } else {
+      node.innerHTML = target.innerHTML;
+    }
+  } catch (err) {
+    console.error("renderMarkdownInto failed, falling back to innerHTML", err);
+    node.innerHTML = html;
   }
-  if (typeof window.renderMathInElement === "function") {
-    window.renderMathInElement(node, {
-      delimiters: [
-        { left: "$$", right: "$$", display: true },
-        { left: "$", right: "$", display: false },
-        { left: "\\(", right: "\\)", display: false },
-        { left: "\\[", right: "\\]", display: true },
-      ],
-      ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
-      throwOnError: false,
-    });
-  }
-  enhanceCodeBlocks(node);
 }
 
 function copyCodeBlock(button) {

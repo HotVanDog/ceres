@@ -12,9 +12,38 @@ function nearBottom() {
   return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
 }
 
+function shouldAutoScroll() {
+  if (Date.now() < scrollLockUntil) return false;
+  return nearBottom();
+}
+
 function scrollToBottom() {
   chat.scrollTop = chat.scrollHeight;
 }
+
+const SCROLL_LOCK_MS = 1000;
+
+chat.addEventListener("wheel", (event) => {
+  if (event.deltaY < 0 && nearBottom()) scrollLockUntil = Date.now() + SCROLL_LOCK_MS;
+}, { passive: true });
+
+chat.addEventListener("touchstart", (event) => {
+  if (event.touches.length === 1) chat._touchY = event.touches[0].clientY;
+}, { passive: true });
+
+chat.addEventListener("touchmove", (event) => {
+  if (event.touches.length !== 1) return;
+  const y = event.touches[0].clientY;
+  if (typeof chat._touchY === "number" && y > chat._touchY && nearBottom()) scrollLockUntil = Date.now() + SCROLL_LOCK_MS;
+  chat._touchY = y;
+}, { passive: true });
+
+let lastScrollTop = 0;
+chat.addEventListener("scroll", () => {
+  const scrollingDown = chat.scrollTop > lastScrollTop;
+  lastScrollTop = chat.scrollTop;
+  if (scrollLockUntil && scrollingDown && nearBottom()) scrollLockUntil = 0;
+}, { passive: true });
 
 function startStream(type) {
   streamType = type;
@@ -30,7 +59,7 @@ function finalizeStream() {
     cancelAnimationFrame(renderFrame);
     renderFrame = 0;
   }
-  const stick = nearBottom();
+  const stick = shouldAutoScroll();
   renderMarkdownInto(streamBubble, rawMarkdown, true, streamType === ENTRY_TYPE.USER);
   const row = streamBubble.closest(".msg-row");
   if (row) {
@@ -48,7 +77,7 @@ function scheduleStreamRender() {
   renderFrame = requestAnimationFrame(() => {
     renderFrame = 0;
     if (!streamBubble) return;
-    const stick = nearBottom();
+    const stick = shouldAutoScroll();
     renderMarkdownInto(streamBubble, rawMarkdown, true, streamType === ENTRY_TYPE.USER);
     if (stick) scrollToBottom();
   });
@@ -114,7 +143,7 @@ function applyDelta(entry) {
   // setWorkingState is idempotent, so this never restarts the animation.
   if (workingState === "idle") setWorkingState("busy");
   // Scroll down once for the first token of a message the user just sent.
-  const stick = nearBottom() || pendingOwnScroll;
+  const stick = shouldAutoScroll() || (Date.now() >= scrollLockUntil && pendingOwnScroll);
   pendingOwnScroll = false;
 
   // A user token can carry text, images and files at once. Attachments are

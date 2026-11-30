@@ -50,6 +50,9 @@ let imageMode = true;
 // Set when the user sends a message. The first token that arrives scrolls the
 // chat down once so their own message is visible, then the flag is consumed.
 let pendingOwnScroll = false;
+// After an explicit upward scroll input, pause auto-follow briefly so streaming
+// re-renders don't yank the viewport back down.
+let scrollLockUntil = 0;
 
 // Attachments picked in the file dialog wait here until the message is sent.
 // Images stay as base64 for history; other files stay as File objects and are
