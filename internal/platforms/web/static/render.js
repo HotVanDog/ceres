@@ -382,8 +382,12 @@ function frozenBubble(entry) {
 
   switch (entry.type) {
     case ENTRY_TYPE.USER:
-      if (text) renderMarkdownInto(message.body, text, true, true);
-      else message.body.remove();
+      message.row.dataset.userText = text || "";
+      if (text) {
+        renderMarkdownInto(message.body, text, true, true);
+      } else {
+        message.body.remove();
+      }
       appendUserImages(message.row, images);
       appendUserFiles(message.row, files);
       break;

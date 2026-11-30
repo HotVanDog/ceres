@@ -77,12 +77,18 @@
         <span id="sync-label">connecting…</span>
       </span>
 
-      <!-- Top-right actions, two rows: [change icon, clear history] and [reasoning switch] -->
+      <!-- Top-right actions, two rows: [change icon, undo, clear history] and [reasoning switch] -->
       <div class="chat-actions">
         <div class="actions-row">
           <button id="change-icon-btn" type="button" class="action-btn" onclick="openIconPicker(event)" title="Change icon" aria-label="Change agent icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+          </button>
+          <button id="undo-btn" type="button" class="action-btn" onclick="promptUndoCurrentChat()" title="Undo last message" aria-label="Undo last message">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7v6h6"/>
+              <path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"/>
             </svg>
           </button>
           <button id="clear-history-btn" type="button" class="action-btn" onclick="promptResetCurrentChat()" title="Clear history" aria-label="Clear history">

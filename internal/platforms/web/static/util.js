@@ -359,6 +359,40 @@ function promptResetCurrentChat() {
   );
 }
 
+function promptUndoCurrentChat() {
+  const name = currentAgentName || "this agent";
+  const userRows = document.querySelectorAll(".msg-row.user");
+  let lastUserText = "";
+  let foundUserPrompt = false;
+  for (let i = userRows.length - 1; i >= 0; i--) {
+    const row = userRows[i];
+    const next = row.nextElementSibling;
+    // Tool-output user entries (e.g. view_image/file_attach) are followed by
+    // a tool call row in the same turn; skip them like backend Undo() does.
+    if (next && next.classList.contains("msg-row") && next.classList.contains("tool")) continue;
+    lastUserText = row.dataset.userText || "";
+    foundUserPrompt = true;
+    break;
+  }
+
+  openConfirmModal(
+    `Undo last message with ${name}?`,
+    "Removes the most recent user prompt and everything after it from this session.",
+    async () => {
+      try {
+        await postText("/undo", [], false);
+        if (foundUserPrompt) {
+          promptEl.value = lastUserText;
+          promptEl.dispatchEvent(new Event("input", { bubbles: true }));
+          promptEl.focus();
+        }
+      } catch (err) {
+        showError(`Could not undo: ${err.message}`);
+      }
+    }
+  );
+}
+
 function openConfirmModal(title, desc, onConfirm) {
   document.getElementById("confirm-modal-title").textContent = title;
   document.getElementById("confirm-modal-desc").textContent = desc;
