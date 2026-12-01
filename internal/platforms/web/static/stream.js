@@ -63,6 +63,7 @@ function finalizeStream() {
   renderMarkdownInto(streamBubble, rawMarkdown, true, streamType === ENTRY_TYPE.USER);
   const row = streamBubble.closest(".msg-row");
   if (row) {
+    if (streamType === ENTRY_TYPE.USER) row.dataset.userText = rawMarkdown;
     row.classList.remove("streaming");
     stampMessageTime(row, Date.now());
   }
@@ -102,6 +103,10 @@ function applyEntry(entry, schedule) {
     if (streamBubble && streamType !== entry.type) finalizeStream();
     if (!streamBubble) startStream(entry.type);
     rawMarkdown += entryText(entry);
+    if (entry.type === ENTRY_TYPE.USER && streamBubble) {
+      const row = streamBubble.closest(".msg-row");
+      if (row) row.dataset.userText = rawMarkdown;
+    }
     if (schedule) scheduleStreamRender();
   } else {
     finalizeStream();

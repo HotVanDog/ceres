@@ -162,6 +162,8 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  opacity: 1;
+  transition: opacity .12s ease;
 }
 
 button, input, textarea { font: inherit; }
