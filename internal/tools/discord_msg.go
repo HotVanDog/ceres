@@ -59,11 +59,10 @@ func (t *DiscordMsgTool) Name() string {
 }
 
 func (t *DiscordMsgTool) Description() string {
-	return fmt.Sprintf("Send messages to Discord. If 'channel' is omitted or empty, the message is sent as a direct message to the user. "+
-		"If 'channel' is provided, the message is sent to that channel. "+
-		"You can optionally attach files from the sandbox container. "+
-		"Either message or files (or both) must be provided. "+
-		"Attached files must each be at most %d bytes, and the combined message content is limited to %d characters.",
+	return fmt.Sprintf("Send messages to Discord. If 'channel' is omitted or empty, the message is sent as a direct message to the user. " +
+		"If 'channel' is provided, the message is sent to that channel. You can optionally attach files from the sandbox container. " +
+		"Either message or files (or both) must be provided. Attached files must each be at most %d bytes, and the combined message content " +
+		"is limited to %d characters. Only use this tool if the user explicitly asks for a discord message.",
 		t.maxFileSize,
 		discordMaxMessageLength,
 	)
