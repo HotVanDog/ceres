@@ -251,7 +251,7 @@ func (client *Client) AskStream(ctx context.Context, prompt task.Prompt, handle 
 				client.mutex.Lock()
 				client.partialAnswer = nil
 				client.mutex.Unlock()
-				client.publish(history.Token{Type: history.TokenTypeEndOfSequence})
+				client.publish(history.Token{Type: history.TokenTypeResetChat}) // reset UI before re-streaming
 
 				slog.Warn("inference: got incomplete message, retrying",
 					"model", client.modelName,
