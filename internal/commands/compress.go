@@ -1,7 +1,7 @@
 package commands
 
 import (
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/alex0esc/ceres/internal/agent"
@@ -28,7 +28,7 @@ func handleCompress(agnt handles.AgentHandle, args []string) string {
 	go func() {
 		res := <-results[0]
 		if res.Err != nil {
-			log.Printf("Error while after submitting compress: %v", res.Err)
+			slog.Error("error while after submitting compress", "agent", agnt.Name(), "error", res.Err)
 		}
 	}()
 

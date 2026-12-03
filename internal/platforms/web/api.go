@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -307,7 +308,8 @@ func (w *Web) submitPrompt(rw http.ResponseWriter, agnt handles.AgentHandle, tex
 	results := agnt.SubmitTasks([]task.Task{tsk})
 	go func() {
 		if err := (<-results[0]).Err; err != nil {
-			log.Printf("web: error while processing message: %v", err)
+			slog.Error("web: error while processing message", "agent", agnt.Name(), "error", err)
+			agnt.ClientHandle().PublishError(err.Error())
 		}
 	}()
 

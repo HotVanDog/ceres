@@ -45,6 +45,9 @@ type ClientHandle interface {
 	SnapshotAndSubscribe(buffer int) (stream.Snapshot, stream.Stream)
 	Snapshot() stream.Snapshot
 
+	// PublishError sends a transient, non-persisted error message to subscribers.
+	PublishError(message string)
+
 	Interrupt()
 	TotalTokens() int64
 	IsCompressing() bool

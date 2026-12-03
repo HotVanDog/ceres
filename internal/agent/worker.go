@@ -108,13 +108,15 @@ func (agent *Agent) SubmitTasks(tasks []task.Task) []<-chan task.TaskResult {
 		tsk.ResultCh = resultCh
 
 		if inChain(tsk.ParentCtx, agent.name) {
-			resultCh <- task.TaskResult{
-				Err: fmt.Errorf("agent cycle detected: agent %q calls itself (directly or indirectly)", agent.name),
-			}
+			err := fmt.Errorf("agent cycle detected: agent %q calls itself (directly or indirectly)", agent.name)
+			slog.Error("submit tasks: rejecting task", "agent", agent.name, "task_type", tsk.Tasktype.String(), "error", err)
+			resultCh <- task.TaskResult{Err: err}
 			continue
 		}
 		if stopped {
-			resultCh <- task.TaskResult{Err: errors.New("agent is stopped")}
+			err := errors.New("agent is stopped")
+			slog.Error("submit tasks: rejecting task", "agent", agent.name, "task_type", tsk.Tasktype.String(), "error", err)
+			resultCh <- task.TaskResult{Err: err}
 			continue
 		}
 

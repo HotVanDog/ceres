@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/alex0esc/ceres/internal/inference"
@@ -99,7 +100,9 @@ func (agent *Agent) Stop() {
 	agent.Client.Interrupt() // potentially slow, runs outside the lock
 
 	for _, t := range pending {
-		t.ResultCh <- task.TaskResult{Err: errors.New("task cancelled: agent stopped")}
+		err := errors.New("task cancelled: agent stopped")
+		slog.Error("submit tasks: cancelling pending task", "agent", agent.name, "task_type", t.Tasktype.String(), "error", err)
+		t.ResultCh <- task.TaskResult{Err: err}
 	}
 
 	if ch != nil {

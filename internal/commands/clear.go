@@ -1,7 +1,7 @@
 package commands
 
 import (
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/alex0esc/ceres/internal/agent"
@@ -28,7 +28,7 @@ func handleClear(agnt handles.AgentHandle, args []string) string {
 	go func() {
 		res := <-results[0]
 		if res.Err != nil {
-			log.Printf("Error after submitting clear: %v", res.Err)
+			slog.Error("error after submitting clear", "agent", agnt.Name(), "error", res.Err)
 		}
 	}()
 	return "*Clear task has been submitted to the agents queue.*"

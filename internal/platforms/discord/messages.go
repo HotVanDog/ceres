@@ -3,6 +3,7 @@ package discord
 import (
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"slices"
 	"time"
@@ -61,6 +62,7 @@ func (d *Discord) handleMessage(s *discordgo.Session, m *discordgo.MessageCreate
 	result := <-resultChs[0]
 	close(stopTyping)
 	if result.Err != nil {
+		slog.Error("discord: error while processing message", "agent", agent.Name(), "error", result.Err)
 		s.ChannelMessageSend(m.ChannelID, fmt.Sprintf("Error: %v", result.Err))
 		return
 	}

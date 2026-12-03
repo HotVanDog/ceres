@@ -18,6 +18,8 @@ const (
 	// signals sent to consumers (e.g. the web client) alongside the token stream.
 	TokenTypeEndOfSequence
 	TokenTypeResetChat
+	// TokenTypeError carries a transient, non-persisted error message to consumers.
+	TokenTypeError
 )
 
 // Reasoning holds everything needed to replay a native reasoning item back to

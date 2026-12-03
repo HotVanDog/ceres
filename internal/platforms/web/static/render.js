@@ -477,3 +477,22 @@ function appendCommandResult(text) {
   updateWordCount();
   scrollToBottom();
 }
+
+function appendErrorResult(text) {
+  // Errors are answered as a transient, non-persisted chat blob like commands.
+  pendingOwnScroll = false;
+  closeToolGroup();
+  clearEmptyState();
+  const row = el("div", "msg-row command error");
+  const col = el("div", "msg-body");
+  const meta = el("div", "msg-meta");
+  meta.append(el("span", "msg-author", `ERROR : ${formatTime(Date.now())}`));
+  const bubble = el("div", "msg-bubble md-content");
+  col.append(meta, bubble);
+  row.append(col);
+  chatInner.appendChild(row);
+
+  renderMarkdownInto(bubble, text || "");
+  updateWordCount();
+  scrollToBottom();
+}

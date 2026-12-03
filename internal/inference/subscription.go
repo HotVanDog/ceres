@@ -150,3 +150,9 @@ func (c *Client) publish(token history.Token) {
 	c.publishLocked(token)
 	c.mutex.Unlock()
 }
+
+// PublishError sends a transient, non-persisted error message to all
+// subscribers; it is not added to history or the partial answer.
+func (c *Client) PublishError(message string) {
+	c.publish(history.Token{Type: history.TokenTypeError, Text: message})
+}

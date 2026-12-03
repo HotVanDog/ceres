@@ -63,7 +63,7 @@ function connect() {
         if (frame.compressing) setWorkingState("compressing");
         break;
       case "error":
-        showError(frame.message);
+        appendErrorResult(frame.message);
         break;
     }
   };

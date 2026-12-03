@@ -56,6 +56,8 @@ func tokenFrame(token history.Token) (frame, bool) {
 		return frame{Type: frameMessageEnd}, true
 	case history.TokenTypeResetChat:
 		return frame{Type: frameReset}, true
+	case history.TokenTypeError:
+		return frame{Type: frameError, Message: token.Text}, true
 	}
 
 	entry := token.Copy()

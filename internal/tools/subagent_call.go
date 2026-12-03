@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -153,16 +154,19 @@ func (t *SubagentCallTool) callSubagents(ctx context.Context, tasks []subagentTa
 
 			clearRes := <-chs[0]
 			if clearRes.Err != nil {
+				slog.Error("subagent_call: error in clear task", "agent", agnt.Name(), "error", clearRes.Err)
 				results[idx] = callResult{agent: item.Agent, err: clearRes.Err}
 				return
 			}
 
 			askRes := <-chs[1]
 			if askRes.Err != nil {
+				slog.Error("subagent_call: error in ask task", "agent", agnt.Name(), "error", askRes.Err)
 				results[idx] = callResult{agent: item.Agent, err: askRes.Err}
 				return
 			}
 			if askRes.Interrupted {
+				slog.Error("subagent_call: subagent was interrupted", "agent", agnt.Name())
 				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("subagent was interrupted")}
 				return
 			}

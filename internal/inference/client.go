@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -217,90 +218,51 @@ func (client *Client) AskStream(ctx context.Context, prompt task.Prompt, handle 
 			}
 		}
 
-		stream := client.endpoint.client.Responses.NewStreaming(runCtx, responses.ResponseNewParams{
-			Model:        client.modelName,
-			Instructions: openai.String(client.SystemPrompt),
-			Input: responses.ResponseNewParamsInputUnion{
-				OfInputItemList: entriesToItems(client.history.Entries),
-			},
-			Reasoning: responses.ReasoningParam{
-				Effort: client.ReasoningEffort,
-			},
-			Tools: client.toolParams,
-		},
-			client.requestOpts()...,
-		)
-
 		var finalOutput []responses.ResponseOutputItemUnion
-		for stream.Next() {
-			event := stream.Current()
-			switch e := event.AsAny().(type) {
-			case responses.ResponseReasoningSummaryTextDeltaEvent:
-				if !client.UseReasoningSummary {
-					continue
+
+		incompleteRetries := 0 // per tool iteration, reset each round
+
+		// retry incomplete/failed responses without consuming a tool iteration;
+		// nothing was appended to history yet. context.Canceled is never retried.
+		for {
+			outcome := client.streamOnce(runCtx)
+
+			if outcome.interrupted {
+				client.persistInterrupted()
+				client.fullAnswer.TotalTokens = max(0, client.TotalTokens()-startTokens)
+				return &client.fullAnswer, nil, true
+			}
+
+			if outcome.err != nil {
+				incompleteRetries++
+
+				slog.Warn("inference: got incomplete message from provider",
+					"model", client.modelName,
+					"agent_run", i,
+					"reason", outcome.err.Error())
+
+				if incompleteRetries > maxIncompleteRetries || runCtx.Err() != nil {
+					err := fmt.Errorf("inference: provider response incomplete, retries exhausted (%d retries): %w",
+						maxIncompleteRetries, outcome.err)
+					slog.Warn("inference: giving up on incomplete message", "model", client.modelName, "error", err.Error())
+					return nil, err, false
 				}
-				client.emitDelta(history.Token{Type: history.EntryTypeReasoning, Text: event.Delta})
 
-			case responses.ResponseReasoningTextDeltaEvent:
-				if client.UseReasoningSummary {
-					continue
-				}
-				client.emitDelta(history.Token{Type: history.EntryTypeReasoning, Text: event.Delta})
-
-			case responses.ResponseTextDeltaEvent:
-				client.emitDelta(history.Token{Type: history.EntryTypeAssistant, Text: event.Delta})
-
-			case responses.ResponseOutputItemAddedEvent:
-				if _, ok := e.Item.AsAny().(responses.ResponseOutputMessage); ok || e.Item.Type == "message" {
-					client.emitDelta(history.Token{Type: history.TokenTypeEndOfSequence})
-				}
-
-			case responses.ResponseCompletedEvent:
-				// contains the final, complete output including finished function calls
-				finalOutput = e.Response.Output
 				client.mutex.Lock()
-				client.history.TotalTokens = e.Response.Usage.TotalTokens
+				client.partialAnswer = nil
 				client.mutex.Unlock()
-			}
-		}
+				client.publish(history.Token{Type: history.TokenTypeEndOfSequence})
 
-		client.publish(history.Token{Type: history.TokenTypeEndOfSequence})
-
-		// Persist the interrupted answer and clear the partial state in one
-		// critical section so snapshots do not show it twice or lose it.
-		if errors.Is(stream.Err(), context.Canceled) {
-			client.mutex.Lock()
-			var reason strings.Builder
-			var normal strings.Builder
-			for _, token := range client.partialAnswer {
-				switch token.Type {
-				case history.EntryTypeReasoning:
-					reason.WriteString(token.Text)
-				case history.EntryTypeAssistant:
-					normal.WriteString(token.Text)
-				}
+				slog.Warn("inference: got incomplete message, retrying",
+					"model", client.modelName,
+					"retry", incompleteRetries,
+					"max_retries", maxIncompleteRetries,
+					"reason", outcome.err.Error())
+				continue
 			}
-			if reason.Len() > 0 {
-				r := &history.Reasoning{ID: generateReasoningID()}
-				if client.UseReasoningSummary {
-					r.Summary = []string{reason.String()}
-				} else {
-					r.Content = []string{reason.String()}
-				}
-				client.history.Push(history.Entry{Type: history.EntryTypeReasoning, Reasoning: r})
-			}
-			if normal.Len() > 0 {
-				client.history.Push(history.Entry{Type: history.EntryTypeAssistant, Text: normal.String()})
-			}
-			client.partialAnswer = nil
-			client.mutex.Unlock()
 
-			client.fullAnswer.TotalTokens = max(0, client.TotalTokens()-startTokens)
-			return &client.fullAnswer, nil, true
-		}
-
-		if err := stream.Err(); err != nil {
-			return nil, err, false
+			finalOutput = outcome.finalOutput
+			break
 		}
 
 		if !client.handleToolCalls(runCtx, finalOutput, handle) {
@@ -310,4 +272,128 @@ func (client *Client) AskStream(ctx context.Context, prompt task.Prompt, handle 
 	}
 
 	return nil, fmt.Errorf("max tool iterations (%d) exceeded", client.MaxToolIterations), false
+}
+
+// maxIncompleteRetries bounds, per tool iteration, incomplete/failed retries.
+const maxIncompleteRetries = 3
+
+var errIncompleteStream = errors.New("stream ended without response.completed")
+
+type streamOutcome struct {
+	finalOutput []responses.ResponseOutputItemUnion
+	completed   bool
+	interrupted bool
+	err         error
+}
+
+func (client *Client) streamOnce(runCtx context.Context) streamOutcome {
+	stream := client.endpoint.client.Responses.NewStreaming(runCtx, responses.ResponseNewParams{
+		Model:        client.modelName,
+		Instructions: openai.String(client.SystemPrompt),
+		Input: responses.ResponseNewParamsInputUnion{
+			OfInputItemList: entriesToItems(client.history.Entries),
+		},
+		Reasoning: responses.ReasoningParam{
+			Effort: client.ReasoningEffort,
+		},
+		Tools: client.toolParams,
+	},
+		client.requestOpts()...,
+	)
+
+	var out streamOutcome
+	for stream.Next() {
+		event := stream.Current()
+		switch e := event.AsAny().(type) {
+		case responses.ResponseReasoningSummaryTextDeltaEvent:
+			if !client.UseReasoningSummary {
+				continue
+			}
+			client.emitDelta(history.Token{Type: history.EntryTypeReasoning, Text: e.Delta})
+
+		case responses.ResponseReasoningTextDeltaEvent:
+			if client.UseReasoningSummary {
+				continue
+			}
+			client.emitDelta(history.Token{Type: history.EntryTypeReasoning, Text: e.Delta})
+
+		case responses.ResponseTextDeltaEvent:
+			client.emitDelta(history.Token{Type: history.EntryTypeAssistant, Text: e.Delta})
+
+		case responses.ResponseOutputItemAddedEvent:
+			if _, ok := e.Item.AsAny().(responses.ResponseOutputMessage); ok || e.Item.Type == "message" {
+				client.emitDelta(history.Token{Type: history.TokenTypeEndOfSequence})
+			}
+
+		case responses.ResponseCompletedEvent: // contains the final, complete output
+			out.completed = true
+			out.finalOutput = e.Response.Output
+			client.mutex.Lock()
+			client.history.TotalTokens = e.Response.Usage.TotalTokens
+			client.mutex.Unlock()
+
+		case responses.ResponseFailedEvent:
+			r := e.Response
+			out.err = fmt.Errorf("response.failed: code=%s message=%s", r.Error.Code, r.Error.Message)
+
+		case responses.ResponseIncompleteEvent:
+			reason := e.Response.IncompleteDetails.Reason
+			if reason == "" {
+				reason = "unknown"
+			}
+			out.err = fmt.Errorf("response.incomplete: %s", reason)
+
+		case responses.ResponseErrorEvent:
+			out.err = fmt.Errorf("stream error event: code=%s message=%s", e.Code, e.Message)
+		}
+	}
+
+	client.publish(history.Token{Type: history.TokenTypeEndOfSequence})
+
+	if err := stream.Err(); err != nil {
+		if errors.Is(err, context.Canceled) { // interrupt, not incomplete; not retried
+			out.interrupted = true
+			out.err = nil
+			return out
+		}
+		out.err = err
+		return out
+	}
+
+	if out.err == nil && !out.completed { // no terminal response.completed and no error event
+		out.err = errIncompleteStream
+	}
+
+	return out
+}
+
+// persistInterrupted saves any streamed reasoning/assistant text of an
+// interrupted answer and clears the partial state in one critical section.
+func (client *Client) persistInterrupted() {
+	client.mutex.Lock()
+	defer client.mutex.Unlock()
+
+	var reason strings.Builder
+	var normal strings.Builder
+	for _, token := range client.partialAnswer {
+		switch token.Type {
+		case history.EntryTypeReasoning:
+			reason.WriteString(token.Text)
+		case history.EntryTypeAssistant:
+			normal.WriteString(token.Text)
+		}
+	}
+	if reason.Len() > 0 {
+		r := &history.Reasoning{ID: generateReasoningID()}
+		if client.UseReasoningSummary {
+			r.Summary = []string{reason.String()}
+		} else {
+			r.Content = []string{reason.String()}
+		}
+		client.history.Push(history.Entry{Type: history.EntryTypeReasoning, Reasoning: r})
+	}
+	if normal.Len() > 0 {
+		client.history.Push(history.Entry{Type: history.EntryTypeAssistant, Text: normal.String()})
+	}
+	client.partialAnswer = nil
 }
