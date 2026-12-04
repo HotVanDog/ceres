@@ -179,6 +179,7 @@ func reasoningEntryToItem(r *history.Reasoning) responses.ResponseInputItemUnion
 	p := responses.ResponseReasoningItemParam{
 		ID:   r.ID,
 		Type: constant.ValueOf[constant.Reasoning](),
+		Summary: []responses.ResponseReasoningItemSummaryParam{},
 	}
 	if r.EncryptedContent != "" {
 		p.EncryptedContent = param.NewOpt(r.EncryptedContent)
