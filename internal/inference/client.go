@@ -233,6 +233,12 @@ func (client *Client) AskStream(ctx context.Context, prompt task.Prompt, handle 
 				return &client.fullAnswer, nil, true
 			}
 
+			if outcome.timedOut {
+				client.persistInterrupted()
+				client.fullAnswer.TotalTokens = max(0, client.TotalTokens()-startTokens)
+				return &client.fullAnswer, fmt.Errorf("agent run timed out"), false
+			}
+
 			if outcome.err != nil {
 				incompleteRetries++
 
@@ -283,6 +289,7 @@ type streamOutcome struct {
 	finalOutput []responses.ResponseOutputItemUnion
 	completed   bool
 	interrupted bool
+	timedOut    bool
 	err         error
 }
 
@@ -353,6 +360,11 @@ func (client *Client) streamOnce(runCtx context.Context) streamOutcome {
 	if err := stream.Err(); err != nil {
 		if errors.Is(err, context.Canceled) { // interrupt, not incomplete; not retried
 			out.interrupted = true
+			out.err = nil
+			return out
+		}
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+			out.timedOut = true
 			out.err = nil
 			return out
 		}
