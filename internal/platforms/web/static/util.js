@@ -27,8 +27,7 @@ const stateVisual = document.getElementById("working-indicator-visual");
 const stateLabel = document.getElementById("working-indicator-state");
 const sidebar = document.getElementById("left-sidebar");
 const mobileBackdrop = document.getElementById("mobile-backdrop");
-const syncPill = document.getElementById("sync-pill");
-const syncLabel = document.getElementById("sync-label");
+const logo = document.querySelector(".logo");
 const cmdPopup = document.getElementById("cmd-popup");
 
 /* Application state */
@@ -53,6 +52,7 @@ let pendingOwnScroll = false;
 // After an explicit upward scroll input, pause auto-follow briefly so streaming
 // re-renders don't yank the viewport back down.
 let scrollLockUntil = 0;
+const finishedAgents = new Set();
 
 // Attachments picked in the file dialog wait here until the message is sent.
 // Images stay as base64 for history; other files stay as File objects and are
@@ -96,7 +96,7 @@ function hasAttachments(entry) { return hasImages(entry) || hasFiles(entry); }
 
 const ACCENTS = ["moon"];
 
-// Agent icon presets (24x24, stroke style). "satellite" is the default icon.
+// Agent icon presets (24x24, stroke style). "planet" is the default icon.
 // Explicit size attributes keep icons small during the brief moment before
 // style.css applies; CSS still overrides them for the various icon contexts.
 const svgIcon = (body) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -109,7 +109,7 @@ const svgIcon = (body) => `<svg width="24" height="24" viewBox="0 0 24 24" fill=
 const FILE_ICON_SVG = `<svg width="24" height="24" viewBox="98 34 316 444" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M144 48H312L400 136V432a32 32 0 0 1-32 32H144a32 32 0 0 1-32-32V80a32 32 0 0 1 32-32Z"/><path d="M312 48V104a32 32 0 0 0 32 32H400Z" fill="currentColor"/><path d="M164 196H252"/><path d="M164 252H344"/><circle cx="340" cy="308" r="18" fill="currentColor" stroke="none"/><path d="M164 404L228 336L276 384L308 352L348 404"/></svg>`;
 
 const AGENT_ICONS = {
-  satellite: svgIcon(`<path d="M13 7L9 3 5 7l4 4"/><path d="M17 11l4 4-4 4-4-4"/><path d="M8 12l4 4 6-6-4-4z"/><path d="M16 8l3-3"/><path d="M9 21a6 6 0 00-6-6"/>`),
+  planet: svgIcon(`<circle cx="12" cy="12" r="4.8"/><ellipse cx="12" cy="12" rx="10" ry="3.1" transform="rotate(-22 12 12)"/><circle cx="19.2" cy="7.2" r="1.3" fill="#8F9BC4" stroke="none"/>`),
   moon: svgIcon(`<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>`),
   orchestrator: svgIcon(`<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M10.5 7L6.5 16.5M13.5 7l4 9.5M7.5 19h9"/>`),
   code: svgIcon(`<path d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>`),
@@ -283,12 +283,15 @@ function closeLeftDrawer() {
 }
 
 function setConnectionState(state) {
-  syncPill.className = "sync-pill " + state;
-  syncLabel.hidden = state === "connected";
-  syncLabel.textContent =
-    state === "connected" ? "" :
-    state === "connecting" ? "connecting…" : "disconnected";
-  syncPill.setAttribute("aria-label", "WebSocket " + state);
+  const map = { connected: "online", connecting: "connecting", disconnected: "offline" };
+  const mapped = map[state] || "offline";
+  if (logo) {
+    logo.dataset.state = mapped;
+    const labels = { online: "Connected", connecting: "Connecting…", offline: "Disconnected · retrying" };
+    logo.setAttribute("aria-label", labels[mapped]);
+    const tooltip = logo.parentElement.querySelector(".logo-tooltip");
+    if (tooltip) tooltip.textContent = labels[mapped];
+  }
 }
 
 const ORBIT_SVG = '<svg class="orbit-icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><g class="orbit-satellite-wrap"><circle cx="8" cy="2.75" r="1.5" fill="currentColor"/></g></svg>';
@@ -313,6 +316,8 @@ function setWorkingState(next) {
   sendButton.classList.toggle("is-stop", stopping);
   sendButton.setAttribute("aria-label", stopping ? "Stop agent" : "Send message");
   sendButton.title = stopping ? "Stop agent (Esc)" : "";
+  const composerEl = document.getElementById("composer");
+  if (composerEl) composerEl.classList.toggle("is-busy", stopping);
   if (stopping) sendButton.setAttribute("aria-keyshortcuts", "Escape"); else sendButton.removeAttribute("aria-keyshortcuts");
 }
 
@@ -350,15 +355,16 @@ let pendingConfirm = null;
 function promptResetCurrentChat() {
   const name = currentAgentName || "this agent";
   openConfirmModal(
-    `Clear history with ${name}?`,
-    "All messages and the token count of this session will be reset.",
+    "Clear history?",
+    `All messages with ${name} are deleted. This cannot be undone.`,
     async () => {
       try {
         await postText("/clear", [], false);
       } catch (err) {
         showError(`Could not clear history: ${err.message}`);
       }
-    }
+    },
+    { icon: "trash", hold: true, actionLabel: "Hold to clear" }
   );
 }
 
@@ -379,8 +385,8 @@ function promptUndoCurrentChat() {
   }
 
   openConfirmModal(
-    `Undo last message with ${name}?`,
-    "Removes the most recent user prompt and everything after it from this session.",
+    "Undo last message?",
+    "The reply, its reasoning and tool calls are removed. You can send the message again.",
     async () => {
       try {
         await postText("/undo", [], false);
@@ -392,26 +398,81 @@ function promptUndoCurrentChat() {
       } catch (err) {
         showError(`Could not undo: ${err.message}`);
       }
-    }
+    },
+    { preview: foundUserPrompt ? lastUserText : "", actionLabel: "Undo", variant: "primary" }
   );
 }
 
-function openConfirmModal(title, desc, onConfirm) {
+const HOLD_MS = 1000;
+const TRASH_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7l-.87 12.14A2 2 0 0116.14 21H7.86a2 2 0 01-2-1.86L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>';
+
+function confirmPendingAction() {
+  const callback = pendingConfirm;
+  closeConfirmModal();
+  if (typeof callback === "function") callback();
+}
+
+// Hold-to-confirm: the fill grows over HOLD_MS while the pointer or Enter/Space
+// is held; releasing early resets it. A plain click never confirms.
+function startHold(action) {
+  if (action._holdTimer) return;
+  const fill = action.querySelector(".btn-fill");
+  action.classList.add("holding");
+  fill.style.transition = `width ${HOLD_MS}ms linear`;
+  fill.style.width = "100%";
+  action._holdTimer = window.setTimeout(() => {
+    action._holdTimer = 0;
+    confirmPendingAction();
+  }, HOLD_MS);
+}
+
+function cancelHold(action) {
+  if (action._holdTimer) { window.clearTimeout(action._holdTimer); action._holdTimer = 0; }
+  const fill = action.querySelector(".btn-fill");
+  action.classList.remove("holding");
+  if (fill) { fill.style.transition = "width .25s ease"; fill.style.width = "0"; }
+}
+
+function bindHold(action) {
+  if (action._holdBound) return;
+  action._holdBound = true;
+  action.addEventListener("pointerdown", (e) => { if (action.dataset.hold === "1" && e.button === 0) startHold(action); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) action.addEventListener(ev, () => cancelHold(action));
+  action.addEventListener("keydown", (e) => { if (action.dataset.hold === "1" && (e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); startHold(action); } });
+  action.addEventListener("keyup", (e) => { if (action.dataset.hold === "1" && (e.key === "Enter" || e.key === " ")) cancelHold(action); });
+  action.addEventListener("click", (e) => {
+    if (action.dataset.hold === "1") { e.preventDefault(); return; }
+    confirmPendingAction();
+  });
+}
+
+function openConfirmModal(title, desc, onConfirm, opts = {}) {
+  const modal = document.getElementById("confirm-modal");
+  const action = document.getElementById("confirm-modal-action");
   document.getElementById("confirm-modal-title").textContent = title;
   document.getElementById("confirm-modal-desc").textContent = desc;
+  const icon = document.getElementById("confirm-modal-icon");
+  icon.classList.toggle("hidden", !opts.icon);
+  icon.innerHTML = opts.icon === "trash" ? TRASH_ICON_SVG : "";
+  const preview = document.getElementById("confirm-modal-preview");
+  preview.classList.toggle("hidden", !opts.preview);
+  preview.textContent = opts.preview || "";
+  action.querySelector(".btn-label").textContent = opts.actionLabel || "Confirm";
+  action.className = opts.variant === "primary" ? "btn-primary" : "btn-danger";
+  action.dataset.hold = opts.hold ? "1" : "";
+  cancelHold(action);
+  bindHold(action);
   pendingConfirm = onConfirm;
-  const modal = document.getElementById("confirm-modal");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
-  document.getElementById("confirm-modal-action").onclick = () => {
-    const callback = pendingConfirm;
-    closeConfirmModal();
-    if (typeof callback === "function") callback();
-  };
+  // Destructive hold dialogs start on Cancel, so Enter never begins a hold by accident.
+  const focusTarget = opts.hold ? document.getElementById("confirm-modal-cancel") : action;
+  window.setTimeout(() => focusTarget.focus({ preventScroll: true }), 0);
 }
 
 function closeConfirmModal() {
   const modal = document.getElementById("confirm-modal");
+  cancelHold(document.getElementById("confirm-modal-action"));
   modal.classList.add("hidden");
   modal.classList.remove("flex");
   pendingConfirm = null;

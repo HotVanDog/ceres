@@ -54,7 +54,7 @@ function enhanceCodeBlocks(root) {
     const head = el("div", "code-head");
     const code = pre.querySelector("code");
     const match = code && code.className.match(/language-([\w-]+)/);
-    const lang = el("span", "", match ? match[1] : "code");
+    const lang = el("span", "code-lang", match ? match[1] : "code");
     const copy = el("button", "code-copy");
     copy.type = "button";
     copy.textContent = "Copy";
@@ -111,8 +111,9 @@ function copyCodeBlock(button) {
   const text = button.dataset.code || "";
   copyToClipboard(text);
   const previous = button.textContent;
-  button.textContent = "Copied!";
-  window.setTimeout(() => { button.textContent = previous; }, 1500);
+  button.textContent = "Copied";
+  button.classList.add("copied");
+  window.setTimeout(() => { button.textContent = previous; button.classList.remove("copied"); }, 1600);
 }
 
 function copyToClipboard(text) {
@@ -217,13 +218,16 @@ function makeToolBlock(name, callId) {
   summary.innerHTML = `<svg class="tool-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`;
 
   const label = el("span", "tool-label");
-  label.append("called tool ");
+  const labelText = document.createTextNode("calling tool ");
+  label.append(labelText);
   const nameEl = el("span", "tool-name");
   nameEl.textContent = toolName;
   label.appendChild(nameEl);
 
   const status = el("span", "tool-status");
-  status.textContent = "pending";
+  status.textContent = "running";
+  status.classList.add("running");
+  details.dataset.state = "running";
   summary.append(label, status);
 
   const body = el("div", "tool-body");
@@ -232,7 +236,7 @@ function makeToolBlock(name, callId) {
   chatInner.appendChild(row);
 
   const block = {
-    row, details, body, status,
+    row, details, body, status, labelText,
     toolName: nameEl,
     names: [toolName],
     callNames: new Map(),
@@ -386,7 +390,10 @@ function frozenBubble(entry) {
     }
     if (block.pending <= 0) {
       block.status.textContent = "done";
+      block.status.classList.remove("running");
       block.status.classList.add("done");
+      block.details.dataset.state = "done";
+      block.labelText.textContent = "called tool ";
     }
     return block.row;
   }

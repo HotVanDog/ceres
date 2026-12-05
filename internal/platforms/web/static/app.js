@@ -30,6 +30,23 @@ function init() {
   connect();
   pollStatus();
   window.setInterval(pollStatus, 2000);
+  window.setInterval(pollAgentStates, 5000);
+
+  // Mouse spotlight (.glow)
+  let glowRaf = 0;
+  document.addEventListener("pointermove", (e) => {
+    if (glowRaf) return;
+    glowRaf = requestAnimationFrame(() => {
+      glowRaf = 0;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const glowEl = el && el.closest ? el.closest(".glow") : null;
+      if (glowEl) {
+        const r = glowEl.getBoundingClientRect();
+        glowEl.style.setProperty("--mx", (e.clientX - r.left) + "px");
+        glowEl.style.setProperty("--my", (e.clientY - r.top) + "px");
+      }
+    });
+  });
 }
 
 init();

@@ -91,7 +91,6 @@ function connect() {
 
     // Give up after a few failures instead of flipping between states forever.
     if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      syncPill.title = "Connection lost — retry limit reached";
       return;
     }
     reconnectAttempts++;
@@ -204,6 +203,41 @@ async function loadAgents() {
   } catch (err) {
     // The sidebar is informational; a failed load is not fatal.
   }
+}
+
+/* Poll other agents' states to detect finished transitions. Only runs when
+   the tab is visible. Every 5 s. */
+let _prevAgentStates = {};
+
+async function pollAgentStates() {
+  if (document.visibilityState !== "visible") return;
+  try {
+    const response = await fetch("/api/agents");
+    if (isAuthRedirect(response)) return;
+    if (!response.ok) return;
+    const data = await response.json();
+    const list = data.agents || [];
+    let changed = false;
+
+    for (const a of list) {
+      const name = a.name;
+      const wasBusy = _prevAgentStates[name] === "busy";
+      const isBusy = String(a.state || "").toLowerCase() === "busy";
+
+      if (wasBusy && !isBusy && name !== selectedAgent && name !== currentAgentName) {
+        finishedAgents.add(name);
+        changed = true;
+      }
+      if (isBusy) {
+        finishedAgents.delete(name);
+      }
+      _prevAgentStates[name] = String(a.state || "").toLowerCase();
+      const cached = agents.find((x) => x.name === name);
+      if (cached && cached.state !== a.state) { cached.state = a.state; changed = true; }
+    }
+
+    if (changed) renderAgentList();
+  } catch (err) { /* best-effort */ }
 }
 
 async function sendMessage() {

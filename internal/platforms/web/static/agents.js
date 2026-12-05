@@ -31,7 +31,8 @@ function resolveAgentIcon(iconSpec, name) {
   const monogram = escapeHtml(getMonogram(name));
   const monoHtml = `<span class="monogram">${monogram}</span>`;
 
-  if (!raw || raw.toLowerCase() === "auto") return AGENT_ICONS.satellite;
+  if (raw === "satellite") raw = "planet";
+  if (!raw || raw.toLowerCase() === "auto") return AGENT_ICONS.planet;
   if (AGENT_ICONS[raw]) return AGENT_ICONS[raw];
   if (raw.startsWith("<svg")) return raw;
   if (/^(https?:\/\/|\/|\.\/|data:image\/)/i.test(raw)) {
@@ -51,6 +52,11 @@ function updateActiveHighlight() {
   }
 }
 
+function toggleSearchClear() {
+  const btn = document.getElementById("search-clear");
+  if (btn) btn.classList.toggle("hidden", !agentSearch.value);
+}
+
 function renderAgentList() {
   const query = (agentSearch.value || "").trim().toLowerCase();
   const filtered = agents.filter((a) =>
@@ -60,7 +66,10 @@ function renderAgentList() {
   agentList.replaceChildren();
   if (filtered.length === 0) {
     const empty = el("div", "no-agents");
-    empty.textContent = "No matching agents.";
+    const satIcon = el("div", "no-agents-icon");
+    satIcon.innerHTML = '<svg viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:88px;height:88px"><g stroke-width="1.2"><rect x="35.6" y="37" width="16.8" height="14" rx="3"/><rect x="21" y="36.4" width="19" height="15.2" rx="1.4"/><path d="M28.5 36.4V51.6M21 44H33M33 44H35.6"/><rect x="48" y="36.4" width="19" height="15.2" rx="1.4"/><path d="M55.5 36.4V51.6M48 44H60M42.4 44H48"/><path d="M44 37V29.2M40 27.4Q44 30.8 48 27.4"/><circle cx="44" cy="25.6" r="1.9" fill="currentColor" stroke="none"/></g><g class="logo-signal" stroke-width="1.1" stroke-dasharray="1.4 2"><path d="M38.5 18.5a7.5 7.5 0 0111 0"/><path d="M35.5 14a12 12 0 0117 0"/></g></svg>';
+    const label = el("div", "no-agents-label", "No agents found");
+    empty.append(satIcon, label);
     agentList.appendChild(empty);
     return;
   }
@@ -68,7 +77,7 @@ function renderAgentList() {
   for (const info of filtered) {
     const view = agentView(info.name);
     const accent = accentOf(view);
-    const item = el("div", "agent-item");
+    const item = el("div", "agent-item glow");
     item.setAttribute("role", "button");
     item.setAttribute("tabindex", "0");
     item.dataset.agent = info.name;
@@ -84,8 +93,14 @@ function renderAgentList() {
     text.append(name, desc);
 
     item.append(icon, text);
-    if (String(info.state || "").toLowerCase() === "busy") {
-      item.appendChild(el("span", "state-dot"));
+
+    const st = String(info.state || "").toLowerCase();
+    if (st === "busy") {
+      item.dataset.state = "busy";
+    } else if (finishedAgents.has(info.name) && info.name !== currentAgentName) {
+      item.dataset.state = "finished";
+    } else {
+      item.dataset.state = "idle";
     }
 
     item.addEventListener("click", () => selectAgent(info.name));
@@ -125,6 +140,7 @@ function selectAgent(name) {
   closeLeftDrawer();
   if (name === selectedAgent) return;
 
+  finishedAgents.delete(name);
   selectedAgent = name;
   try { window.localStorage.setItem("ceres-agent", name); } catch (err) { /* optional */ }
   setCurrentAgent(name);
@@ -163,7 +179,7 @@ function renderIconPickerContent() {
 
   iconPresetGrid.replaceChildren();
   for (const [key, svg] of Object.entries(AGENT_ICONS)) {
-    const isSelected = view.icon === key || (!view.icon && key === "satellite");
+    const isSelected = view.icon === key || (!view.icon && key === "planet");
     const btn = el("button", "preset-btn" + (isSelected ? " selected" : ""));
     btn.type = "button";
     btn.title = key;
