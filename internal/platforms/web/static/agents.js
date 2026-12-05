@@ -164,6 +164,7 @@ function selectAgent(name) {
     ===================================================================== */
 function closeIconPicker() {
   iconPicker.classList.add("hidden");
+  document.body.classList.remove("has-picker");
 }
 
 // Opened from the pencil button at the top right. stopPropagation keeps the
@@ -172,6 +173,7 @@ function openIconPicker(event) {
   if (event) event.stopPropagation();
   renderIconPickerContent();
   iconPicker.classList.remove("hidden");
+  document.body.classList.add("has-picker");
 }
 
 function renderIconPickerContent() {

@@ -108,6 +108,51 @@ const svgIcon = (body) => `<svg width="24" height="24" viewBox="0 0 24 24" fill=
 // the icon box (which otherwise looks like empty space before the file).
 const FILE_ICON_SVG = `<svg width="24" height="24" viewBox="98 34 316 444" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M144 48H312L400 136V432a32 32 0 0 1-32 32H144a32 32 0 0 1-32-32V80a32 32 0 0 1 32-32Z"/><path d="M312 48V104a32 32 0 0 0 32 32H400Z" fill="currentColor"/><path d="M164 196H252"/><path d="M164 252H344"/><circle cx="340" cy="308" r="18" fill="currentColor" stroke="none"/><path d="M164 404L228 336L276 384L308 352L348 404"/></svg>`;
 
+// File type helpers: one thin outline family, the symbol inside the page
+// shrinks so it never touches the outline.
+const FILE_EXT_KINDS = {
+  pdf: ["pdf"],
+  doc: ["txt", "md", "markdown", "doc", "docx", "rtf", "odt", "log"],
+  sheet: ["csv", "tsv", "xls", "xlsx", "ods"],
+  code: ["go", "js", "mjs", "ts", "tsx", "jsx", "py", "rb", "rs", "java", "kt", "c", "cc", "cpp", "h", "hpp", "cs", "php", "sh", "bash", "zsh", "ps1", "json", "yaml", "yml", "toml", "ini", "html", "htm", "css", "scss", "sql", "xml", "lua", "swift", "dockerfile", "mod", "sum"],
+  image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico"],
+  zip: ["zip", "tar", "gz", "tgz", "7z", "rar", "bz2", "xz"],
+  audio: ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"],
+  video: ["mp4", "mov", "webm", "mkv", "avi", "m4v"],
+};
+const FILE_GLYPHS = {
+  pdf: '<path d="M8 13h8v5H8z"/>',
+  doc: '<path d="M8 12h8M8 15h8M8 18h5"/>',
+  sheet: '<path d="M8 12h8M8 15.5h8M8 19h8M12 12v7"/>',
+  code: '<path d="M10.5 12.5L8 15l2.5 2.5M13.5 12.5L16 15l-2.5 2.5"/>',
+  image: '<path d="M8 19l3-4 2 2.5 1.5-2L17 19z"/><path d="M9.5 12.5h.01"/>',
+  zip: '<path d="M12 12v1.5M12 15v1.5M10.5 17h3v2h-3z"/>',
+  audio: '<path d="M10 18v-6l6-1.5v6"/><circle cx="8.5" cy="18" r="1.5"/><circle cx="14.5" cy="16.5" r="1.5"/>',
+  video: '<path d="M10 12.5l5 3-5 3z"/>',
+  file: '<path d="M8 13h8"/>',
+};
+function fileExtension(name) {
+  const base = String(name || "").split(/[\\/]/).pop().toLowerCase();
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(dot + 1) : (base === "dockerfile" ? "dockerfile" : "");
+}
+function fileKind(name, mime) {
+  const ext = fileExtension(name);
+  for (const [kind, list] of Object.entries(FILE_EXT_KINDS)) if (list.includes(ext)) return kind;
+  const m = String(mime || "");
+  if (m.startsWith("image/")) return "image";
+  if (m.startsWith("audio/")) return "audio";
+  if (m.startsWith("video/")) return "video";
+  if (m === "application/pdf") return "pdf";
+  if (m.startsWith("text/")) return "doc";
+  return "file";
+}
+function fileTypeIcon(kind, size) {
+  const glyph = FILE_GLYPHS[kind] || FILE_GLYPHS.file;
+  const px = size || 54;
+  return `<svg class="file-type-icon" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke-width="0.8"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></g><g stroke-width="1.15" transform="translate(12 15.5) scale(0.66) translate(-12 -15.5)">${glyph}</g></svg>`;
+}
+
 const AGENT_ICONS = {
   planet: svgIcon(`<circle cx="12" cy="12" r="4.8"/><ellipse cx="12" cy="12" rx="10" ry="3.1" transform="rotate(-22 12 12)"/><circle cx="19.2" cy="7.2" r="1.3" fill="#8F9BC4" stroke="none"/>`),
   moon: svgIcon(`<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>`),
@@ -343,6 +388,7 @@ function updateWordCount() {
 function isOverlayOpen() {
   const modal = document.getElementById("confirm-modal");
   return !iconPicker.classList.contains("hidden") ||
+         !!document.querySelector(".viewer-overlay") ||
          !modal.classList.contains("hidden") ||
          sidebar.classList.contains("open");
 }

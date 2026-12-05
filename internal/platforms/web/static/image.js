@@ -55,40 +55,69 @@ function makeRemoveButton(onClick, title) {
   return remove;
 }
 
-// Staged images get thumbnails, staged files get a name/size pill.
+// Staged attachments are tiles: images show their thumbnail, other files a thin
+// type icon. The row scrolls sideways when there are many.
+function makeTile(kind, name, size, thumbSrc, onRemove, removeTitle) {
+  const tile = el("div", "file-tile glow");
+  tile.title = name;
+  const preview = el("div", "file-tile-preview");
+  if (thumbSrc) {
+    const thumb = el("img", "file-tile-thumb");
+    thumb.alt = "";
+    thumb.src = thumbSrc;
+    preview.appendChild(thumb);
+  } else {
+    preview.innerHTML = fileTypeIcon(kind, 54);
+  }
+  tile.append(preview, el("div", "file-tile-name", name), el("div", "file-tile-size", size), makeRemoveButton(onRemove, removeTitle));
+  return tile;
+}
+
+function updateTrayEdges(tray) {
+  const max = tray.scrollWidth - tray.clientWidth;
+  tray.classList.toggle("can-left", tray.scrollLeft > 2);
+  tray.classList.toggle("can-right", max > 2 && tray.scrollLeft < max - 2);
+}
+
+function bindTray(tray) {
+  if (tray._trayBound) return;
+  tray._trayBound = true;
+  tray.addEventListener("scroll", () => updateTrayEdges(tray), { passive: true });
+  window.addEventListener("resize", () => updateTrayEdges(tray));
+  // a vertical mouse wheel scrolls the row sideways while the pointer is over it
+  tray.addEventListener("wheel", (event) => {
+    if (tray.scrollWidth <= tray.clientWidth) return;
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    event.preventDefault();
+    tray.scrollLeft += event.deltaY;
+  }, { passive: false });
+}
+
 function renderStagedAttachments() {
   const container = document.getElementById("attachment-previews");
   if (!container) return;
+  const previousCount = container.children.length;
   container.replaceChildren();
   stagedImages.forEach((img, index) => {
-    const item = el("div", "attachment-preview");
-    const thumb = el("img", "attachment-thumb");
-    thumb.alt = "attachment";
-    thumb.src = `data:${img.mime_type || "image/png"};base64,${img.base64}`;
-    item.append(thumb, makeRemoveButton(() => {
+    container.appendChild(makeTile("image", "image", "", `data:${img.mime_type || "image/png"};base64,${img.base64}`, () => {
       stagedImages.splice(index, 1);
       renderStagedAttachments();
     }, "Remove image"));
-    container.appendChild(item);
   });
-
   stagedFiles.forEach((file, index) => {
-    const item = el("div", "attachment-file");
-    const icon = el("span", "attachment-file-icon");
-    icon.innerHTML = FILE_ICON_SVG;
-    const info = el("span", "attachment-file-info");
-    info.append(
-      el("span", "attachment-file-name", file.name),
-      el("span", "attachment-file-size", formatFileSize(file.size)),
-    );
-    item.append(icon, info, makeRemoveButton(() => {
+    const kind = fileKind(file.name, file.type);
+    const thumb = kind === "image" ? URL.createObjectURL(file) : "";
+    container.appendChild(makeTile(kind, file.name, formatFileSize(file.size), thumb, () => {
+      if (thumb) URL.revokeObjectURL(thumb);
       stagedFiles.splice(index, 1);
       renderStagedAttachments();
     }, "Remove file"));
-    container.appendChild(item);
   });
-
   container.classList.toggle("hidden", stagedImages.length === 0 && stagedFiles.length === 0);
+  bindTray(container);
+  // newly added files scroll into view
+  if (container.children.length > previousCount) container.scrollLeft = container.scrollWidth;
+  updateTrayEdges(container);
 }
 
 const fileInput = document.getElementById("file-input");
@@ -152,22 +181,21 @@ function downloadImage(img) {
   }, 5000);
 }
 
-// Opens a small standalone viewer so the image can be seen full size and saved.
-// A blob URL keeps the (possibly large) base64 out of the generated HTML.
-function openImageViewer(img) {
+// Opens the in-page viewer (viewer.js). The data URL needs no blob bookkeeping.
+function openImageViewer(img, items, index) {
   const mimeType = img.mime_type || "image/png";
-  const blob = base64ToBlob(img.base64, mimeType);
-  const url = URL.createObjectURL(blob);
-  const filename = escapeHtml(imageFilename(img));
-  openViewer(filename, `
-  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;box-sizing:border-box}
-  img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain;border-radius:8px}`, `
-  <img src="${url}" alt="Full size image">
-  <div class="bar"><a href="${url}" download="${filename}">Download</a><button onclick="window.close()">Close</button></div>`,
-    () => URL.revokeObjectURL(url));
+  openViewerModal({
+    kind: "image",
+    name: imageFilename(img),
+    size: Math.floor((img.base64.length * 3) / 4),
+    src: `data:${mimeType};base64,${img.base64}`,
+    mime: mimeType,
+    items: items || null,
+    index: index || 0,
+  });
 }
 
-function makeImage(img) {
+function makeImage(img, items, index) {
   const node = el("img", "chat-image");
   node.alt = "attachment";
   node.title = "Click to view · Shift-click to download";
@@ -179,7 +207,7 @@ function makeImage(img) {
       downloadImage(img);
       return;
     }
-    openImageViewer(img);
+    openImageViewer(img, items, index);
   });
   return node;
 }
@@ -191,11 +219,11 @@ function appendUserImages(row, images) {
   if (!bodyCol || images.length === 0) return;
   const anchor = bodyCol.querySelector(".msg-bubble");
   const wrap = el("div", "user-images");
-  for (const img of images) {
+  images.forEach((img, i) => {
     const holder = el("div", "user-image");
-    holder.appendChild(makeImage(img));
+    holder.appendChild(makeImage(img, images, i));
     wrap.appendChild(holder);
-  }
+  });
   if (anchor) bodyCol.insertBefore(wrap, anchor);
   else bodyCol.appendChild(wrap);
 }

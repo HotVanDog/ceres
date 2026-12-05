@@ -179,7 +179,10 @@
         <div class="popover-title">Choose an icon</div>
         <div class="popover-subtitle">Pick a preset, or paste an emoji, an image URL or SVG code below.</div>
       </div>
-      <button type="button" class="popover-reset" onclick="resetAgentVisuals()" title="Reset to default">Reset</button>
+      <div class="popover-header-actions">
+        <button type="button" class="popover-reset" onclick="resetAgentVisuals()" title="Reset to default">Reset</button>
+        <button type="button" class="popover-close" onclick="closeIconPicker()" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
     </div>
 
     <div>
@@ -206,6 +209,7 @@
   <script defer src="/static/greetings.js"></script>
   <script defer src="/static/render.js"></script>
   <script defer src="/static/image.js"></script>
+  <script defer src="/static/viewer.js"></script>
   <script defer src="/static/files.js"></script>
   <script defer src="/static/agents.js"></script>
   <script defer src="/static/commands.js"></script>

@@ -9,202 +9,115 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/geist-400.woff2">
   <link rel="stylesheet" href="/static/style.css">
   <style>
-    body {
-      overflow: auto;
-      min-height: 100vh;
-      min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      background: var(--bg-void);
-    }
+    /* Login: the logo approaches Ceres; the password is the docking clearance. */
+    body { overflow: hidden; min-height: 100vh; min-height: 100dvh; }
+    /* Ceres sits centred below the form, with a ticked rim */
+    body::before { left: calc(50% - 1200px); top: calc(100vh - 250px); top: calc(100dvh - 250px); }
+    .login-shell { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 24px 150px; }
+    .login-ticks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+    .login-orbit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin-top: -150px; pointer-events: none; }
+    .login-orbit i { position: absolute; border-radius: 50%; left: 0; top: 0; }
+    .login-orbit .o-a { width: 520px; height: 150px; margin: -75px 0 0 -260px; border: 1px dashed rgba(203,201,204,.16); transform: rotate(-8deg); }
+    .login-orbit .o-b { width: 380px; height: 108px; margin: -54px 0 0 -190px; border: 1px solid rgba(203,201,204,.07); transform: rotate(5deg); }
+    .login-orbit .o-dot { width: 8px; height: 8px; margin: -4px; background: #8F9BC4; box-shadow: 0 0 10px rgba(143,155,196,.9); transform: translate(257px, -36px); animation: loginPulse 4s ease-in-out infinite; }
+    @keyframes loginPulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
-    .login-shell {
-      width: 100%;
-      max-width: 440px;
+    .login-form { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; }
+    .login-logo { width: 128px; height: 128px; color: #CBC9CC; cursor: default; }
+    .login-name { margin: 4px 0 0; font-size: 22px; font-weight: 500; letter-spacing: .03em; color: #E6E4E8; }
+    .login-beam { position: relative; width: 200px; height: 96px; margin-top: 8px; pointer-events: none; }
+    .login-beam::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 96px; margin-left: -48px; background: linear-gradient(180deg, transparent, rgba(143,155,196,.16)); clip-path: polygon(50% 0, 0 100%, 100% 100%); filter: blur(2px); }
+    .login-beam::after { content: ""; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 0; border-left: 1px dotted rgba(143,155,196,.55); }
+    .login-bar {
+      position: relative; width: 100%; height: 64px; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 24px; border-radius: 20px;
+      background: linear-gradient(180deg, rgba(23,26,26,.74), rgba(10,10,10,.8));
+      -webkit-backdrop-filter: blur(28px) saturate(130%); backdrop-filter: blur(28px) saturate(130%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 14px 22px 44px -26px rgba(0,0,0,.95), 0 0 0 4px rgba(75,87,130,.4);
+      transition: box-shadow .2s;
+      --gb: linear-gradient(160deg, rgba(143,155,196,.85), rgba(143,155,196,.5));
     }
-
-    .login-card {
-      background: var(--bg-sidebar);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--r-3);
-      padding: 32px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    }
-
-    .login-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 28px;
-    }
-
-    .login-brand-mark {
-      width: 60px;
-      height: 60px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .login-brand-name {
-      font-size: 20px;
-      font-weight: 500;
-      color: var(--text-primary);
-      letter-spacing: 0.01em;
-    }
-
-    .login-brand-sub {
-      margin-top: 2px;
-      font-size: var(--fs-sm);
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    .login-title {
-      margin: 0 0 8px;
-      font-family: var(--font-serif);
-      font-size: 30px;
-      font-weight: 400;
-      line-height: 1.2;
-      color: var(--text-primary);
-    }
-
-    .login-desc {
-      margin: 0 0 24px;
-      color: var(--text-secondary);
-      font-size: var(--fs-ui);
-      line-height: 1.6;
-    }
-
-    .login-form {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .login-field label {
-      display: block;
-      margin-bottom: 8px;
-      font-size: var(--fs-sm);
-      font-weight: 500;
-      color: var(--text-secondary);
-    }
-
-    .login-field input[type="password"] {
-      width: 100%;
-      height: 46px;
-      padding: 0 14px;
-      border-radius: var(--r-2);
-      border: 1px solid var(--border-input);
-      background: var(--bg-elevated);
-      color: var(--text-primary);
-      font-size: var(--fs-ui);
-      outline: none;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-
-    .login-field input[type="password"]::placeholder {
-      color: var(--text-muted);
-    }
-
-    .login-field input[type="password"]:focus {
-      border-color: var(--blue-bright);
-      box-shadow: 0 0 0 3px var(--blue-soft);
-    }
-
-    .login-error {
-      padding: 10px 12px;
-      border-radius: var(--r-2);
-      border: 1px solid rgba(184, 110, 110, 0.35);
-      background: rgba(184, 110, 110, 0.08);
-      color: #d8a0a0;
-      font-size: var(--fs-sm);
-      line-height: 1.5;
-    }
-
+    .login-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: var(--gb); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+    .login-bar.has-error { --gb: linear-gradient(160deg, rgba(216,160,160,.7), rgba(216,160,160,.4)); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 14px 22px 44px -26px rgba(0,0,0,.95); }
+    .login-bar input[type="password"] { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0; border: none; outline: none; background: transparent; color: var(--text-primary); font: 400 17px var(--font-ui); letter-spacing: .12em; }
+    .login-bar input[type="password"]::placeholder { color: #6f6e70; letter-spacing: 0; }
     .login-submit {
-      width: 100%;
-      height: 44px;
-      margin-top: 4px;
-      border: 1px solid transparent;
-      border-radius: var(--r-2);
-      background: var(--text-primary);
-      color: #000;
-      font-size: var(--fs-ui);
-      font-weight: 500;
-      cursor: pointer;
-      transition: opacity 0.15s;
+      flex: 0 0 auto; height: 46px; padding: 0 24px; border: 1px solid transparent; border-radius: 14px; cursor: pointer;
+      background: linear-gradient(180deg, #5A6899, #4B5782); color: #F2F1F3; font: 500 15px var(--font-ui);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 16px -6px rgba(75,87,130,.5);
+      transition: background .18s, transform .12s;
     }
-
-    .login-submit:hover {
-      opacity: 0.88;
-    }
-
-    .login-submit:focus-visible {
-      outline: 2px solid var(--blue-bright);
-      outline-offset: 2px;
-    }
+    .login-submit:hover { background: linear-gradient(180deg, #6877A8, #576591); }
+    .login-submit:active { transform: scale(.97); }
+    .login-submit:focus-visible { outline: 2px solid rgba(143,155,196,.6); outline-offset: 2px; }
+    /* The error never moves the form: it sits below the bar */
+    .login-error { position: absolute; top: calc(100% + 16px); left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 8px; color: #E4D2D2; font-size: 14px; animation: msgIn .2s ease-out both; }
+    .login-error.hidden { display: none; }
+    .login-error svg { color: #D8A0A0; flex-shrink: 0; }
 
     @media (max-width: 480px) {
-      .login-card {
-        padding: 24px;
-      }
-
-      .login-title {
-        font-size: 26px;
-      }
+      .login-shell { padding: 24px 24px 120px; }
+      .login-logo { width: 96px; height: 96px; }
+      .login-beam { height: 72px; }
+      .login-bar { padding-left: 18px; }
+      .login-orbit .o-a { width: 360px; margin-left: -180px; }
+      .login-orbit .o-b { width: 260px; margin-left: -130px; }
+      .login-orbit .o-dot { transform: translate(178px, -26px); }
     }
+    @media (prefers-reduced-motion: reduce) { .login-orbit .o-dot { animation: none; } }
   </style>
 </head>
 <body>
+  <svg class="login-ticks" id="login-ticks" aria-hidden="true"></svg>
   <main class="login-shell">
-    <section class="login-card" aria-labelledby="login-title">
-      <div class="login-brand" aria-label="Ceres-Orbiter">
-        <div class="login-brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="60" height="60" fill="none" stroke="#CBC9CC" stroke-linecap="round" stroke-linejoin="round">
-            <defs><clipPath id="login-moon-clip"><circle cx="18.5" cy="30" r="12.4"/></clipPath></defs>
-            <g transform="rotate(-20 18.5 30)"><ellipse cx="18.5" cy="30" rx="18" ry="5.8" stroke-width=".8" stroke-dasharray="1.2 2.3"/></g>
-            <circle cx="18.5" cy="30" r="12.4" stroke-width="1.3" transform="rotate(-90 18.5 30)"/>
-            <g clip-path="url(#login-moon-clip)" stroke-width=".7"><path d="M22 43L31 34M17 44L31 30M12 44.5L31 25.5"/></g>
-            <g><circle cx="13.8" cy="25" r="2.3" stroke-width="1"/><circle cx="21.6" cy="34" r="2.9" stroke-width="1"/><circle cx="12.6" cy="34.4" r="1.2" stroke-width=".9"/><path d="M21.4 23.4a1.6 1.6 0 013.1 0" stroke-width=".9"/></g>
-            <g transform="rotate(-20 18.5 30)"><circle cx="36.4" cy="30" r="1.6" fill="#8F9BC4" stroke="none"/></g>
-            <g stroke-width="1.2" transform="translate(32.5 12.5) rotate(35) scale(0.9)">
-              <rect x="-3.6" y="-3" width="7.2" height="6" rx="1.3"/>
-              <rect x="-13" y="-3.2" width="8" height="6.4" rx=".6"/><path d="M-9 -3.2V3.2M-13 0H-5M-5 0H-3.6"/>
-              <rect x="5" y="-3.2" width="8" height="6.4" rx=".6"/><path d="M9 -3.2V3.2M5 0H13M3.6 0H5"/>
-              <path d="M0 -3V-6.6M-2.8 -7.4Q0 -5.4 2.8 -7.4"/><circle cx="0" cy="-8.1" r=".8" fill="#CBC9CC" stroke="none"/>
-              <path d="M-1.6 -.4H1.6" stroke-width=".8" opacity=".7"/>
-            </g>
-          </svg>
-        </div>
-        <div>
-          <div class="login-brand-name">Ceres-Orbiter</div>
-          <div class="login-brand-sub">Web Interface</div>
-        </div>
-      </div>
-
-      <h1 id="login-title" class="login-title">Sign in</h1>
-      <p class="login-desc">Enter the password configured for this Ceres instance.</p>
-
-      <form class="login-form" method="POST" action="/login">
-        <input type="hidden" name="next" value="{{NEXT}}">
-        <input type="text" name="username" value="ceres" autocomplete="username" hidden aria-hidden="true" tabindex="-1">
-
-        <div class="login-error {{ERROR_CLASS}}" role="alert">{{ERROR}}</div>
-
-        <div class="login-field">
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required autofocus placeholder="Password">
-        </div>
-
+    <div class="login-orbit" aria-hidden="true"><i class="o-a"></i><i class="o-b"></i><i class="o-dot"></i></div>
+    <form class="login-form" method="POST" action="/login">
+      <input type="hidden" name="next" value="{{NEXT}}">
+      <input type="text" name="username" value="ceres" autocomplete="username" hidden aria-hidden="true" tabindex="-1">
+      <svg class="logo login-logo" data-state="online" viewBox="0 0 48 48" width="128" height="128" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <defs><clipPath id="logo-moon-clip"><circle cx="18.5" cy="30" r="12.4"/></clipPath></defs>
+        <g class="logo-orbit" transform="rotate(-20 18.5 30)"><ellipse cx="18.5" cy="30" rx="18" ry="5.8" stroke-width=".8" stroke-dasharray="1.2 2.3"/></g>
+        <circle class="logo-moon" cx="18.5" cy="30" r="12.4" stroke-width="1.3" transform="rotate(-90 18.5 30)"/>
+        <g class="logo-hatch" clip-path="url(#logo-moon-clip)" stroke-width=".7"><path d="M22 43L31 34M17 44L31 30M12 44.5L31 25.5"/></g>
+        <g class="logo-craters"><circle cx="13.8" cy="25" r="2.3" stroke-width="1"/><circle cx="21.6" cy="34" r="2.9" stroke-width="1"/><circle cx="12.6" cy="34.4" r="1.2" stroke-width=".9"/><path d="M21.4 23.4a1.6 1.6 0 013.1 0" stroke-width=".9"/></g>
+        <g class="logo-dot" transform="rotate(-20 18.5 30)"><circle cx="36.4" cy="30" r="1.6" fill="#8F9BC4" stroke="none"/></g>
+        <g class="logo-sat" stroke-width="1.2">
+          <rect x="-3.6" y="-3" width="7.2" height="6" rx="1.3"/>
+          <rect x="-13" y="-3.2" width="8" height="6.4" rx=".6"/><path d="M-9 -3.2V3.2M-13 0H-5M-5 0H-3.6"/>
+          <rect x="5" y="-3.2" width="8" height="6.4" rx=".6"/><path d="M9 -3.2V3.2M5 0H13M3.6 0H5"/>
+          <path d="M0 -3V-6.6M-2.8 -7.4Q0 -5.4 2.8 -7.4"/><circle cx="0" cy="-8.1" r=".8" fill="currentColor" stroke="none"/>
+          <path d="M-1.6 -.4H1.6" stroke-width=".8" opacity=".7"/>
+          <g class="logo-signal" stroke-width=".9" stroke-dasharray="1.4 2"><path d="M-4.5 -11.5a6.5 6.5 0 019 0"/><path d="M-7.5 -14a10.5 10.5 0 0115 0"/></g>
+        </g>
+      </svg>
+      <h1 class="login-name">Ceres-Orbiter</h1>
+      <div class="login-beam" aria-hidden="true"></div>
+      <div class="login-bar" id="login-bar">
+        <input id="password" name="password" type="password" autocomplete="current-password" required autofocus placeholder="Password" aria-label="Password">
         <button type="submit" class="login-submit">Continue</button>
-      </form>
-    </section>
+        <div class="login-error {{ERROR_CLASS}}" role="alert"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg><span>{{ERROR}}</span></div>
+      </div>
+    </form>
   </main>
+  <script>
+    (function () {
+      var bar = document.getElementById("login-bar");
+      if (bar.querySelector(".login-error:not(.hidden)")) bar.classList.add("has-error");
+      document.getElementById("password").addEventListener("input", function () { bar.classList.remove("has-error"); });
+      // Scale ticks along the top of the Ceres limb (circle of 1200 px radius)
+      var svg = document.getElementById("login-ticks");
+      function draw() {
+        var w = innerWidth, h = innerHeight, R = 1200, cx = w / 2, cy = h - 250 + R;
+        var out = "";
+        for (var d = -26; d <= 26; d += 1.25) {
+          var a = (-90 + d) * Math.PI / 180, major = Math.abs(d % 5) < 0.01, len = major ? 14 : 7;
+          var x1 = cx + (R + 10) * Math.cos(a), y1 = cy + (R + 10) * Math.sin(a), x2 = cx + (R + 10 + len) * Math.cos(a), y2 = cy + (R + 10 + len) * Math.sin(a);
+          var op = Math.max(0.06, 0.5 - Math.abs(d) / 60) * (major ? 1 : 0.6);
+          out += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="#CBC9CC" stroke-opacity="' + op.toFixed(2) + '" stroke-width="' + (major ? 1.2 : 1) + '" stroke-linecap="round"/>';
+        }
+        svg.innerHTML = out;
+      }
+      draw(); addEventListener("resize", draw);
+    })();
+  </script>
 </body>
 </html>
