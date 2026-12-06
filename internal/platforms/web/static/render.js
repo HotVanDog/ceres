@@ -346,7 +346,7 @@ function appendUserFiles(row, files) {
     });
 
     const icon = el("span", "file-icon");
-    icon.innerHTML = FILE_ICON_SVG;
+    icon.innerHTML = fileTypeIcon(fileKind(filename, file.mime_type), 34);
     const info = el("span", "file-info");
     info.append(
       el("span", "file-name", filename),
