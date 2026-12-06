@@ -33,7 +33,7 @@ func (ViewImageTool) Name() string {
 
 func (ViewImageTool) Description() string {
 	return "Reads one or more images from the sandbox container and appends them as a user prompt in the chat history. " +
-		"The paths may be absolute or relative to the sandbox working directory. A maximum image size applies per image configured by the user. " +  
+		"The paths may be absolute or relative to the sandbox working directory. A maximum image size applies per image configured by the user. " +
 		"Use this tool to inspect images in the sandbox to see if your code is working correctly or to extract data from documents."
 }
 

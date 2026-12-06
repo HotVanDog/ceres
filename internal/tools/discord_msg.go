@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"path/filepath"
 	"time"
-	"unicode/utf8"
 
 	"github.com/alex0esc/ceres/pkg/appconfig"
 	"github.com/alex0esc/ceres/pkg/config"
@@ -59,12 +58,11 @@ func (t *DiscordMsgTool) Name() string {
 }
 
 func (t *DiscordMsgTool) Description() string {
-	return fmt.Sprintf("Send messages to Discord. If 'channel' is omitted or empty, the message is sent as a direct message to the user. " +
-		"If 'channel' is provided, the message is sent to that channel. You can optionally attach files from the sandbox container. " +
-		"Either message or files (or both) must be provided. Attached files must each be at most %d bytes, and the combined message content " +
-		"is limited to %d characters. Only use this tool if the user explicitly asks for a discord message.",
+	return fmt.Sprintf("Send messages to Discord. If 'channel' is omitted or empty, the message is sent as a direct message to the user. "+
+		"If 'channel' is provided, the message is sent to that channel. You can optionally attach files from the sandbox container. "+
+		"Either message or files (or both) must be provided. Attached files must each be at most %d bytes. Long messages are split into multiple Discord messages automatically. "+
+		"Only use this tool if the user explicitly asks for a discord message.",
 		t.maxFileSize,
-		discordMaxMessageLength,
 	)
 }
 
@@ -78,14 +76,14 @@ func (t *DiscordMsgTool) Parameters() map[string]any {
 			},
 			"message": map[string]any{
 				"type":        []string{"string", "null"},
-				"description": "Message content to send. May be omitted or null if 'files' is provided instead.",
+				"description": "Message content to send. Set null or empty string if not needed (files must then be provided).",
 			},
 			"files": map[string]any{
 				"type": []string{"array", "null"},
 				"items": map[string]any{
 					"type": "string",
 				},
-				"description": "Optional list of file paths inside the sandbox container to attach to the message. May be null.",
+				"description": "Optional list of file paths inside the sandbox container to attach to the message. Set null if not needed.",
 			},
 		},
 		// Strict mode requires every property to be listed as required.
@@ -169,25 +167,12 @@ func (t *DiscordMsgTool) sendMessageWithFiles(ctx context.Context, containerName
 		return SendChunked(t.session, channelID, message)
 	}
 
-	length := utf8.RuneCountInString(message)
-	if length > discordMaxMessageLength {
-		return fmt.Errorf("message is %d characters, which exceeds Discord's %d character limit for messages with attachments",
-			length, discordMaxMessageLength)
-	}
-
 	files, err := t.readFilesFromContainer(ctx, containerName, filePaths)
 	if err != nil {
 		return err
 	}
 
-	_, err = t.session.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
-		Content: message,
-		Files:   files,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to send message with attachments: %w", err)
-	}
-	return nil
+	return SendChunked(t.session, channelID, message, files...)
 }
 
 func (t *DiscordMsgTool) readFilesFromContainer(ctx context.Context, containerName string, paths []string) ([]*discordgo.File, error) {

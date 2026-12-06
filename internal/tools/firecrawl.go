@@ -43,7 +43,8 @@ func NewWebExtractTool() *WebExtractTool {
 type webExtractArgs struct {
 	URL       string `json:"url"`
 	OnlyText  bool   `json:"only_main_content"`
-	MaxLength int    `json:"max_length"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
 }
 
 // firecrawlScrapeRequest models the request body for POST /v1/scrape.
@@ -74,9 +75,9 @@ func (t *WebExtractTool) Name() string {
 
 func (t *WebExtractTool) Description() string {
 	return "Fetches a URL via Firecrawl and returns the extracted page content as clean Markdown. " +
+		"Use start_line/end_line to inspect long pages in manageable chunks and search for specific sections systematically. " +
 		"IMPORTANT: If info is missing from the result, don't guess it -- extract another page or tell the user it's missing!"
 }
-
 
 func (t *WebExtractTool) Parameters() map[string]any {
 	return map[string]any{
@@ -88,19 +89,21 @@ func (t *WebExtractTool) Parameters() map[string]any {
 			},
 			"only_main_content": map[string]any{
 				"type":        []string{"boolean", "null"},
-				"description": "If true (default), strips navigation, ads, and boilerplate, keeping only the main article/page content.",
+				"description": "If true (default), strips navigation, ads, and boilerplate, keeping only the main article/page content. Set null for default.",
 			},
-			"max_length": map[string]any{
+			"start_line": map[string]any{
 				"type":        []string{"integer", "null"},
-				"description": "Optional. Truncate the returned Markdown to roughly this many characters (default: no truncation).",
+				"description": "1-based start line (inclusive). Set null or 0 to start at the first line.",
+			},
+			"end_line": map[string]any{
+				"type":        []string{"integer", "null"},
+				"description": "1-based end line (inclusive). Set null or 0 to read until the last line.",
 			},
 		},
-		"required":             []string{"url", "only_main_content", "max_length"},
+		"required":             []string{"url", "only_main_content", "start_line", "end_line"},
 		"additionalProperties": false,
 	}
 }
-
-
 func (t *WebExtractTool) client() *http.Client {
 	if t.HTTPClient != nil {
 		return t.HTTPClient
@@ -112,10 +115,10 @@ func (t *WebExtractTool) Handler() tool.ToolHandler {
 	return func(ctx context.Context, argumentsJSON string, handle handles.AgentHandle) (string, error) {
 		var args webExtractArgs
 		if err := json.Unmarshal([]byte(argumentsJSON), &args); err != nil {
-			return "", fmt.Errorf("invalid arguments: %w", err)
+			return "", fmt.Errorf("web_extract: invalid arguments: %w", err)
 		}
 		if strings.TrimSpace(args.URL) == "" {
-			return "", fmt.Errorf("url must not be empty")
+			return "", fmt.Errorf("web_extract: url must not be empty")
 		}
 
 		// Default to true unless explicitly present as false. Since Go's zero
@@ -136,25 +139,25 @@ func (t *WebExtractTool) Handler() tool.ToolHandler {
 		}
 		bodyBytes, err := json.Marshal(reqBody)
 		if err != nil {
-			return "", fmt.Errorf("failed to build request body: %w", err)
+			return "", fmt.Errorf("web_extract: failed to build request body: %w", err)
 		}
 
 		endpoint := t.baseURL + "/v1/scrape"
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
 		if err != nil {
-			return "", fmt.Errorf("failed to build request: %w", err)
+			return "", fmt.Errorf("web_extract: failed to build request: %w", err)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+t.apiKey)
 
 		respBytes, err := doJSONRequest(ctx, t.client(), req, "firecrawl")
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("web_extract: %w", err)
 		}
 
 		var parsed firecrawlScrapeResponse
 		if err := json.Unmarshal(respBytes, &parsed); err != nil {
-			return "", fmt.Errorf("failed to parse firecrawl response: %w", err)
+			return "", fmt.Errorf("web_extract: failed to parse firecrawl response: %w", err)
 		}
 
 		if !parsed.Success {
@@ -162,40 +165,66 @@ func (t *WebExtractTool) Handler() tool.ToolHandler {
 			if msg == "" {
 				msg = "unknown error"
 			}
-			return "", fmt.Errorf("firecrawl scrape failed: %s", msg)
+			return "", fmt.Errorf("web_extract: firecrawl scrape failed: %s", msg)
+		}
+
+		if args.StartLine < 0 || args.EndLine < 0 {
+			return "", fmt.Errorf("web_extract: start_line and end_line must be >= 0 (0 means default), got start_line=%d end_line=%d", args.StartLine, args.EndLine)
+		}
+		if args.StartLine > 0 && args.EndLine > 0 && args.StartLine > args.EndLine {
+			return "", fmt.Errorf("web_extract: start_line (%d) must not be greater than end_line (%d)", args.StartLine, args.EndLine)
 		}
 
 		content := parsed.Data.Markdown
-		truncated := false
-		if args.MaxLength > 0 && len(content) > args.MaxLength {
-			content = content[:args.MaxLength]
-			truncated = true
+		lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+		if content == "" {
+			lines = []string{}
+		}
+		totalLines := len(lines)
+
+		start := args.StartLine
+		end := args.EndLine
+		if start <= 0 {
+			start = 1
+		}
+		if end <= 0 || end > totalLines {
+			end = totalLines
 		}
 
-		var sb strings.Builder
-		if parsed.Data.Metadata.Title != "" {
-			sb.WriteString("Title: ")
-			sb.WriteString(parsed.Data.Metadata.Title)
-			sb.WriteString("\n")
+		selected := []string{}
+		if totalLines == 0 {
+			start, end = 0, 0
+		} else if start > totalLines {
+			start = totalLines + 1
+			end = totalLines
+		} else {
+			selected = lines[start-1 : end]
 		}
-		if parsed.Data.Metadata.Description != "" {
-			sb.WriteString("Description: ")
-			sb.WriteString(parsed.Data.Metadata.Description)
-			sb.WriteString("\n")
-		}
-		sb.WriteString("Source: ")
-		sb.WriteString(args.URL)
-		sb.WriteString("\n\n")
-		sb.WriteString(content)
-		if truncated {
-			sb.WriteString("\n\n...[truncated]")
-		}
+		truncated := totalLines > 0 && (start > 1 || end < totalLines)
 
-		// Short reminder placed right next to the extracted data, kept
-		// minimal to avoid wasting context tokens.
-		sb.WriteString("\n\n[If info is missing above, don't guess -- extract another page or say it's missing.]")
-
-		return sb.String(), nil
+		out := struct {
+			URL           string `json:"url"`
+			Title         string `json:"title,omitempty"`
+			Description   string `json:"description,omitempty"`
+			Content       string `json:"content"`
+			StartLine     int    `json:"start_line"`
+			EndLine       int    `json:"end_line"`
+			ReturnedLines int    `json:"returned_lines"`
+			TotalLines    int    `json:"total_lines"`
+			Truncated     bool   `json:"truncated,omitempty"`
+			Note          string `json:"note"`
+		}{
+			URL:           args.URL,
+			Title:         parsed.Data.Metadata.Title,
+			Description:   parsed.Data.Metadata.Description,
+			Content:       strings.Join(selected, "\n"),
+			StartLine:     start,
+			EndLine:       end,
+			ReturnedLines: len(selected),
+			TotalLines:    totalLines,
+			Truncated:     truncated,
+			Note:          "If info is missing, don't guess -- extract another page or say it's missing.",
+		}
+		return marshalResult("web_extract", out)
 	}
 }
-

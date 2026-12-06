@@ -82,19 +82,23 @@ func (WakeupInspectTool) Handler() tool.ToolHandler {
 		tasks := wakeup.Tasks()
 
 		type stepInfo struct {
-			Type   string `json:"type"`
-			Prompt string `json:"prompt,omitempty"`
+			Type    string   `json:"type"`
+			Timeout string   `json:"timeout,omitempty"`
+			Prompts []string `json:"prompts,omitempty"`
 		}
 
 		steps := make([]stepInfo, 0, len(tasks))
-		timeout := ""
 		for _, tsk := range tasks {
-			if timeout == "" && tsk.Timeout > 0 {
-				timeout = tsk.Timeout.String()
-			}
 			step := stepInfo{Type: tsk.Tasktype.String()}
+			if tsk.Timeout > 0 {
+				step.Timeout = tsk.Timeout.String()
+			}
 			if len(tsk.Prompts) > 0 {
-				step.Prompt = tsk.Prompts[0].Text
+				prompts := make([]string, 0, len(tsk.Prompts))
+				for _, p := range tsk.Prompts {
+					prompts = append(prompts, p.Text)
+				}
+				step.Prompts = prompts
 			}
 			steps = append(steps, step)
 		}
@@ -106,7 +110,6 @@ func (WakeupInspectTool) Handler() tool.ToolHandler {
 			FireAt      string     `json:"fire_at,omitempty"`
 			CronSpec    string     `json:"cron_spec,omitempty"`
 			Steps       []stepInfo `json:"steps"`
-			Timeout     string     `json:"timeout,omitempty"`
 			Active      bool       `json:"active"`
 			CanDelete   bool       `json:"can_delete"`
 		}{
@@ -114,7 +117,6 @@ func (WakeupInspectTool) Handler() tool.ToolHandler {
 			Description: wakeup.Description(),
 			CronSpec:    wakeup.CronSpec(),
 			Steps:       steps,
-			Timeout:     timeout,
 			Active:      wakeup.Running(),
 			CanDelete:   isInternal,
 		}

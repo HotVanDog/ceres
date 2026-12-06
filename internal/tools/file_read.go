@@ -24,11 +24,9 @@ func (FileReadTool) Name() string {
 }
 
 func (FileReadTool) Description() string {
-	return "Reads a file inside the sandbox container and returns its content. By default, each line is prefixed by " +
-		"its line number (format: \"<line_number>: <content>\"); use the line numbers to target specific lines " +
-		"with file-editing tools. Set 'line_numbers' to false to get the raw content without line numbers. " +
-		"Optionally provide 'start_line' and/or 'end_line' (1-based, inclusive) to only return a slice of the file " +
-		"instead of the full content; line numbers always refer to the position in the full file."
+	return "Reads a file inside the sandbox container and returns its content. " +
+		"By default, each returned line is prefixed with its full-file line number as \"<line_number>: <content>\"; use these numbers for file_insert/file_str_replace. " +
+		"Use start_line/end_line to read only a specific range."
 }
 
 func (FileReadTool) Parameters() map[string]any {
@@ -41,15 +39,15 @@ func (FileReadTool) Parameters() map[string]any {
 			},
 			"start_line": map[string]any{
 				"type":        []string{"integer", "null"},
-				"description": "Optional 1-based line number to start reading from (inclusive). Defaults to the first line.",
+				"description": "1-based start line (inclusive). Set null or 0 to start at the first line.",
 			},
 			"end_line": map[string]any{
 				"type":        []string{"integer", "null"},
-				"description": "Optional 1-based line number to stop reading at (inclusive). Defaults to the last line.",
+				"description": "1-based end line (inclusive). Set null or 0 to read until the last line.",
 			},
 			"line_numbers": map[string]any{
 				"type":        []string{"boolean", "null"},
-				"description": "Optional. Whether to prefix each line with its line number. Defaults to true.",
+				"description": "Set null or true to prefix each line with its full-file line number (\"N: ...\"). Set false to return raw content without prefixes.",
 			},
 		},
 		"required":             []string{"path", "start_line", "end_line", "line_numbers"},
@@ -68,11 +66,11 @@ func (t FileReadTool) Handler() tool.ToolHandler {
 		if err := json.Unmarshal([]byte(argumentsJSON), &args); err != nil {
 			return "", fmt.Errorf("file_read: invalid arguments: %w", err)
 		}
-		if args.Path == "" {
+		if strings.TrimSpace(args.Path) == "" {
 			return "", fmt.Errorf("file_read: path must not be empty")
 		}
 		if args.StartLine < 0 || args.EndLine < 0 {
-			return "", fmt.Errorf("file_read: start_line and end_line must be positive line numbers, got start_line=%d end_line=%d", args.StartLine, args.EndLine)
+			return "", fmt.Errorf("file_read: start_line and end_line must be >= 0 (0 means default), got start_line=%d end_line=%d", args.StartLine, args.EndLine)
 		}
 		if args.StartLine > 0 && args.EndLine > 0 && args.StartLine > args.EndLine {
 			return "", fmt.Errorf("file_read: start_line (%d) must not be greater than end_line (%d)", args.StartLine, args.EndLine)
