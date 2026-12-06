@@ -462,7 +462,7 @@ function openViewer(title, bodyCss, bodyHtml, onClose) {
 <style>
   html,body{margin:0;height:100%;background:#0b0d0c;color:#d0c3c6;font-family:system-ui,sans-serif}
   .bar{display:flex;gap:10px}
-  .bar a,.bar button{padding:8px 14px;border-radius:5px;border:1px solid transparent;background:#927418;color:#000;font:600 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}
+  .bar a,.bar button{padding:8px 14px;border-radius:2.5px;border:1px solid transparent;background:#927418;color:#000;font:600 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}
   .bar button{background:#111312;color:#d0c3c6;border-color:rgba(208,195,198,.22)}
 ${bodyCss}
 </style></head><body>
