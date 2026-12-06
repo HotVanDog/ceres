@@ -34,10 +34,9 @@
       -webkit-backdrop-filter: blur(28px) saturate(130%); backdrop-filter: blur(28px) saturate(130%);
       box-shadow: none;
       transition: box-shadow .2s;
-      --gb: linear-gradient(160deg, rgba(143,155,196,.85), rgba(143,155,196,.5));
+      border: 1px solid rgba(143,155,196,.6);
     }
-    .login-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: var(--gb); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-    .login-bar.has-error { --gb: linear-gradient(160deg, rgba(216,160,160,.7), rgba(216,160,160,.4)); box-shadow: none; }
+    .login-bar.has-error { border-color: rgba(216,160,160,.6); }
     .login-bar input[type="password"] { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0; border: none; outline: none; background: transparent; color: var(--text-primary); font: 400 17px var(--font-ui); letter-spacing: .12em; }
     .login-bar input[type="password"]::placeholder { color: #6f6e70; letter-spacing: 0; }
     .login-submit {
