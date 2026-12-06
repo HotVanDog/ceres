@@ -19,7 +19,7 @@
     .login-orbit i { position: absolute; border-radius: 50%; left: 0; top: 0; }
     .login-orbit .o-a { width: 520px; height: 150px; margin: -75px 0 0 -260px; border: 1px dashed rgba(203,201,204,.16); transform: rotate(-8deg); }
     .login-orbit .o-b { width: 380px; height: 108px; margin: -54px 0 0 -190px; border: 1px solid rgba(203,201,204,.07); transform: rotate(5deg); }
-    .login-orbit .o-dot { width: 8px; height: 8px; margin: -4px; background: #8F9BC4; box-shadow: 0 0 10px rgba(143,155,196,.9); transform: translate(257px, -36px); animation: loginPulse 4s ease-in-out infinite; }
+    .login-orbit .o-dot { width: 8px; height: 8px; margin: -4px; background: #8F9BC4; box-shadow: none; transform: translate(257px, -36px); animation: loginPulse 4s ease-in-out infinite; }
     @keyframes loginPulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
     .login-form { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; }
@@ -32,18 +32,18 @@
       position: relative; width: 100%; height: 64px; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 24px; border-radius: 10px;
       background: linear-gradient(180deg, rgba(23,26,26,.74), rgba(10,10,10,.8));
       -webkit-backdrop-filter: blur(28px) saturate(130%); backdrop-filter: blur(28px) saturate(130%);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 14px 22px 44px -26px rgba(0,0,0,.95), 0 0 0 4px rgba(75,87,130,.4);
+      box-shadow: none;
       transition: box-shadow .2s;
       --gb: linear-gradient(160deg, rgba(143,155,196,.85), rgba(143,155,196,.5));
     }
     .login-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: var(--gb); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-    .login-bar.has-error { --gb: linear-gradient(160deg, rgba(216,160,160,.7), rgba(216,160,160,.4)); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 14px 22px 44px -26px rgba(0,0,0,.95); }
+    .login-bar.has-error { --gb: linear-gradient(160deg, rgba(216,160,160,.7), rgba(216,160,160,.4)); box-shadow: none; }
     .login-bar input[type="password"] { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0; border: none; outline: none; background: transparent; color: var(--text-primary); font: 400 17px var(--font-ui); letter-spacing: .12em; }
     .login-bar input[type="password"]::placeholder { color: #6f6e70; letter-spacing: 0; }
     .login-submit {
       flex: 0 0 auto; height: 46px; padding: 0 24px; border: 1px solid transparent; border-radius: 7px; cursor: pointer;
       background: linear-gradient(180deg, #5A6899, #4B5782); color: #F2F1F3; font: 500 15px var(--font-ui);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 16px -6px rgba(75,87,130,.5);
+      box-shadow: none;
       transition: background .18s, transform .12s;
     }
     .login-submit:hover { background: linear-gradient(180deg, #6877A8, #576591); }
