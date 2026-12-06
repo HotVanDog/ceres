@@ -78,9 +78,10 @@ type subagentCallArgs struct {
 }
 
 type callResult struct {
-	agent  string
-	output string
-	err    error
+	agent    string
+	output   string
+	err      error
+	duration time.Duration
 }
 
 func (t *SubagentCallTool) Handler() tool.ToolHandler {
@@ -113,26 +114,32 @@ func (t *SubagentCallTool) callSubagents(ctx context.Context, tasks []subagentTa
 
 	for i, tsk := range tasks {
 		wg.Add(1)
-		go func(idx int, item subagentTask) { // <-- Umbenannt zu "item"
+		go func(idx int, item subagentTask) {
 			defer wg.Done()
+			start := time.Now()
+			res := callResult{agent: item.Agent}
+			defer func() {
+				res.duration = time.Since(start)
+				results[idx] = res
+			}()
 
 			// Validate: agent must not call itself
 			if item.Agent == handle.Name() {
-				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("agent cannot call itself")}
+				res.err = fmt.Errorf("agent cannot call itself")
 				return
 			}
 
 			// Validate: prompt must not be empty
 			prompt := strings.TrimSpace(item.Prompt)
 			if prompt == "" {
-				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("prompt must not be empty")}
+				res.err = fmt.Errorf("prompt must not be empty")
 				return
 			}
 
 			// Find the subagent
 			agnt, ok := subagents[item.Agent]
 			if !ok {
-				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("unknown subagent %q", item.Agent)}
+				res.err = fmt.Errorf("unknown subagent %q", item.Agent)
 				return
 			}
 
@@ -148,57 +155,72 @@ func (t *SubagentCallTool) callSubagents(ctx context.Context, tasks []subagentTa
 			// Submit and wait
 			chs := agnt.SubmitTasks(subTasks)
 			if len(chs) != 2 {
-				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("unexpected subagent task batch size: %d", len(chs))}
+				res.err = fmt.Errorf("unexpected subagent task batch size: %d", len(chs))
 				return
 			}
 
 			clearRes := <-chs[0]
 			if clearRes.Err != nil {
 				slog.Error("subagent_call: error in clear task", "agent", agnt.Name(), "error", clearRes.Err)
-				results[idx] = callResult{agent: item.Agent, err: clearRes.Err}
+				res.err = clearRes.Err
 				return
 			}
 
 			askRes := <-chs[1]
 			if askRes.Err != nil {
 				slog.Error("subagent_call: error in ask task", "agent", agnt.Name(), "error", askRes.Err)
-				results[idx] = callResult{agent: item.Agent, err: askRes.Err}
+				res.err = askRes.Err
 				return
 			}
 			if askRes.Interrupted {
 				slog.Error("subagent_call: subagent was interrupted", "agent", agnt.Name())
-				results[idx] = callResult{agent: item.Agent, err: fmt.Errorf("subagent was interrupted")}
+				res.err = fmt.Errorf("subagent was interrupted")
 				return
 			}
 
 			// Extract only the final assistant message
 			if askRes.Response == nil {
-				results[idx] = callResult{agent: item.Agent, output: "(empty response)"}
+				res.output = "(empty response)"
 				return
 			}
 			filtered := askRes.Response.Filter(history.EntryTypeAssistant)
 			if len(filtered.Entries) == 0 {
-				results[idx] = callResult{agent: item.Agent, output: "(empty response)"}
+				res.output = "(empty response)"
 				return
 			}
 
 			_, last := filtered.LastEntry()
-			results[idx] = callResult{agent: item.Agent, output: last.String()}
+			res.output = last.String()
 		}(i, tsk)
 	}
 
 	wg.Wait()
 
 	// Format all results
-	var sb strings.Builder
+	type resultEntry struct {
+		Agent     string  `json:"agent"`
+		Status    string  `json:"status"`
+		DurationS float64 `json:"duration_s"`
+		Output    string  `json:"output,omitempty"`
+		Error     string  `json:"error,omitempty"`
+	}
+	out := make([]resultEntry, 0, len(results))
 	for _, r := range results {
-		fmt.Fprintf(&sb, "=== %s ===\n", r.agent)
-		if r.err != nil {
-			fmt.Fprintf(&sb, "error: %v\n\n", r.err)
-		} else {
-			fmt.Fprintf(&sb, "%s\n\n", r.output)
+		entry := resultEntry{
+			Agent:     r.agent,
+			DurationS: r.duration.Seconds(),
 		}
+		if r.err != nil {
+			entry.Status = "error"
+			entry.Error = r.err.Error()
+		} else {
+			entry.Status = "ok"
+			entry.Output = r.output
+		}
+		out = append(out, entry)
 	}
 
-	return sb.String(), nil
+	return marshalResult("subagent_call", map[string]any{
+		"results": out,
+	})
 }

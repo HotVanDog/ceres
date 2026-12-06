@@ -68,24 +68,18 @@ func (MemorySQLTool) Name() string {
 
 func (MemorySQLTool) Description() string {
 	return "Your persistent memory: a private SQLite database that belongs only to you. " +
-		"IMPORTANT: If you pass multiple statements separated by ';', ALL of them are executed, " +
-		"but the output and 'rows_affected' will ONLY show the result of the VERY LAST statement. " +
+		"You may pass multiple SQL statements separated by ';'; they are executed in order and the result of each statement is returned. " +
 		"The only predefined table is 'table_catalog' (table_name, description, updated_at), which acts as a table of contents: " +
 		"it lists every table you create, along with a short description of what it's for. " +
 		"table_catalog cannot be dropped, renamed or altered. " +
 		"All other tables are up to you: create, alter and drop them freely and choose their names, columns and structure as you see fit. " +
-		"updated_at is stored as an ISO8601 UTC string (e.g. '2026-09-22T14:30:00Z'), not a unix timestamp — " +
+		"updated_at is stored as an ISO8601 UTC string (e.g. '2026-09-22T14:30:00Z'), not a unix timestamp - " +
 		"use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') as the default for any timestamp column you add to your own tables too. " +
-		"Discover the schema with: SELECT * FROM table_catalog; or SELECT name, sql FROM sqlite_master WHERE type='table'; " +
-		"or SELECT * FROM pragma_table_info('table_name');. " +
 		"IMPORTANT: Whenever you CREATE a new table, you MUST also INSERT a row into table_catalog describing its purpose. " +
 		"Whenever you DROP one of your tables, you MUST also DELETE its corresponding row from table_catalog. " +
-		"This is NOT enforced by the tool — keeping table_catalog accurate and up to date is entirely your responsibility. " +
-		"Upsert a catalog entry with: INSERT INTO table_catalog(table_name, description) VALUES ('my_table', 'what it stores and why') " +
-		"ON CONFLICT(table_name) DO UPDATE SET description = excluded.description, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). " +
+		"This is NOT enforced by the tool - keeping table_catalog accurate and up to date is entirely your responsibility. " +
 		"Escape single quotes in strings by doubling them (it''s). Never use double quotes for string literals. " +
-		"ATTACH, DETACH, PRAGMA, VACUUM and LOAD_EXTENSION statements are forbidden. " +
-		"Result sets are truncated based on per-agent limits (tool_settings.memory_sql.max_rows, tool_settings.memory_sql.max_columns)."
+		"ATTACH, DETACH, PRAGMA, VACUUM and LOAD_EXTENSION statements are forbidden. "
 }
 
 func (MemorySQLTool) Parameters() map[string]any {
@@ -196,10 +190,8 @@ func memorySQLCheck(stmt string) error {
 // ---------------------------------------------------------------------------
 
 type memorySQLResult struct {
-	Columns          []string `json:"columns"`
-	Rows             [][]any  `json:"rows"`
-	Truncated        bool     `json:"truncated,omitempty"`
-	ColumnsTruncated bool     `json:"columns_truncated,omitempty"`
+	Columns []string `json:"columns"`
+	Rows    [][]any  `json:"rows"`
 }
 
 func memorySQLSelect(ctx context.Context, db *sql.DB, maxRows, maxCols int, query string, args ...any) (*memorySQLResult, error) {
@@ -213,23 +205,18 @@ func memorySQLSelect(ctx context.Context, db *sql.DB, maxRows, maxCols int, quer
 	if err != nil {
 		return nil, err
 	}
-
-	columnsTruncated := false
 	if len(cols) > maxCols {
-		cols = cols[:maxCols]
-		columnsTruncated = true
+		return nil, fmt.Errorf("query returned %d columns, which exceeds the configured max_columns limit (%d)", len(cols), maxCols)
 	}
 
 	res := &memorySQLResult{
-		Columns:          cols,
-		Rows:             [][]any{},
-		ColumnsTruncated: columnsTruncated,
+		Columns: cols,
+		Rows:    [][]any{},
 	}
 
 	for rows.Next() {
 		if len(res.Rows) >= maxRows {
-			res.Truncated = true
-			break
+			return nil, fmt.Errorf("query returned more than %d rows, which exceeds the configured max_rows limit (%d)", maxRows, maxRows)
 		}
 		vals := make([]any, len(cols))
 		ptrs := make([]any, len(cols))
@@ -252,13 +239,105 @@ func memorySQLSelect(ctx context.Context, db *sql.DB, maxRows, maxCols int, quer
 	return res, nil
 }
 
-func memorySQLMarshal(v any) (string, error) {
-	return marshalResult("memory_sql", v)
-}
-
 // ---------------------------------------------------------------------------
 // Execution
 // ---------------------------------------------------------------------------
+
+// splitSQLStatements splits an SQL string into individual statements on
+// semicolons, while ignoring semicolons inside quoted strings, identifiers,
+// and comments.
+func splitSQLStatements(input string) []string {
+	var stmts []string
+	start := 0
+	inSingle := false
+	inDouble := false
+	inBacktick := false
+	inBracket := false
+	inLineComment := false
+	inBlockComment := false
+
+	for i := 0; i < len(input); i++ {
+		ch := input[i]
+		var next byte
+		if i+1 < len(input) {
+			next = input[i+1]
+		}
+
+		if inLineComment {
+			if ch == '\n' {
+				inLineComment = false
+			}
+			continue
+		}
+		if inBlockComment {
+			if ch == '*' && next == '/' {
+				inBlockComment = false
+				i++
+			}
+			continue
+		}
+		if inSingle {
+			if ch == '\'' {
+				if next == '\'' {
+					i++
+					continue
+				}
+				inSingle = false
+			}
+			continue
+		}
+		if inDouble {
+			if ch == '"' {
+				if next == '"' {
+					i++
+					continue
+				}
+				inDouble = false
+			}
+			continue
+		}
+		if inBacktick {
+			if ch == '`' {
+				inBacktick = false
+			}
+			continue
+		}
+		if inBracket {
+			if ch == ']' {
+				inBracket = false
+			}
+			continue
+		}
+
+		switch {
+		case ch == '-' && next == '-':
+			inLineComment = true
+			i++
+		case ch == '/' && next == '*':
+			inBlockComment = true
+			i++
+		case ch == '\'':
+			inSingle = true
+		case ch == '"':
+			inDouble = true
+		case ch == '`':
+			inBacktick = true
+		case ch == '[':
+			inBracket = true
+		case ch == ';':
+			stmt := strings.TrimSpace(input[start:i])
+			if stmt != "" {
+				stmts = append(stmts, stmt)
+			}
+			start = i + 1
+		}
+	}
+
+	if tail := strings.TrimSpace(input[start:]); tail != "" {
+		stmts = append(stmts, tail)
+	}
+	return stmts
+}
 
 // isSelectQuery checks if the statement is a read-only query to route it to the ro connection.
 func isSelectQuery(sql string) bool {
@@ -269,19 +348,19 @@ func isSelectQuery(sql string) bool {
 		strings.HasPrefix(s, "EXPLAIN")
 }
 
-func memorySQLExecute(ctx context.Context, db *memoryDB, query string, maxRows, maxColumns int) (string, error) {
+func memorySQLExecuteOne(ctx context.Context, db *memoryDB, query string, maxRows, maxColumns int) (any, error) {
 	if isSelectQuery(query) {
 		res, err := memorySQLSelect(ctx, db.ro, maxRows, maxColumns, query)
 		if err != nil {
-			return "", fmt.Errorf("memory_sql: query failed: %w", err)
+			return nil, fmt.Errorf("memory_sql: query failed: %w", err)
 		}
-		return memorySQLMarshal(res)
+		return res, nil
 	}
 
 	// For non-SELECT queries (INSERT, UPDATE, CREATE, etc.), use the read/write connection.
 	res, err := db.rw.ExecContext(ctx, query)
 	if err != nil {
-		return "", fmt.Errorf("memory_sql: exec failed: %w", err)
+		return nil, fmt.Errorf("memory_sql: exec failed: %w", err)
 	}
 
 	affected, _ := res.RowsAffected()
@@ -290,9 +369,42 @@ func memorySQLExecute(ctx context.Context, db *memoryDB, query string, maxRows, 
 		lastID = id
 	}
 
-	return memorySQLMarshal(struct {
+	return struct {
 		OK           bool  `json:"ok"`
 		RowsAffected int64 `json:"rows_affected"`
 		LastInsertID int64 `json:"last_insert_id,omitempty"`
-	}{true, affected, lastID})
+	}{true, affected, lastID}, nil
+}
+
+func memorySQLExecute(ctx context.Context, db *memoryDB, query string, maxRows, maxColumns int) (string, error) {
+	stmts := splitSQLStatements(query)
+	if len(stmts) == 0 {
+		return "", fmt.Errorf("memory_sql: 'sql' is required")
+	}
+
+	if len(stmts) == 1 {
+		res, err := memorySQLExecuteOne(ctx, db, stmts[0], maxRows, maxColumns)
+		if err != nil {
+			return "", err
+		}
+		return marshalResult("memory_sql", res)
+	}
+
+	type statementResult struct {
+		SQL    string `json:"sql"`
+		Result any    `json:"result"`
+	}
+
+	results := make([]statementResult, 0, len(stmts))
+	for i, stmt := range stmts {
+		res, err := memorySQLExecuteOne(ctx, db, stmt, maxRows, maxColumns)
+		if err != nil {
+			return "", fmt.Errorf("statement %d failed: %w", i+1, err)
+		}
+		results = append(results, statementResult{SQL: stmt, Result: res})
+	}
+
+	return marshalResult("memory_sql", struct {
+		Results []statementResult `json:"results"`
+	}{Results: results})
 }

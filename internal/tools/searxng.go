@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -58,9 +57,8 @@ func (t *SearxngTool) Name() string {
 func (t *SearxngTool) Description() string {
 	return "Searches the web via a SearXNG instance and returns a list of results (title, url, snippet) for the given query." +
 		"IMPORTANT: If using the tool avoid multiple small and simular sounding request, instead increase the number of max_results!" +
-		"Before doing the next search first check the current Results with web_extract and reason if you really need another search!" 
+		"Before doing the next search first check the current Results with web_extract and reason if you really need another search!"
 }
-
 
 func (t *SearxngTool) Parameters() map[string]any {
 	return map[string]any{
@@ -72,14 +70,13 @@ func (t *SearxngTool) Parameters() map[string]any {
 			},
 			"max_results": map[string]any{
 				"type":        []string{"integer", "null"},
-				"description": "Maximum number of results to return (default 5, max 20).",
+				"description": "Maximum number of results to return (default 5, max 20). Set null for default.",
 			},
 		},
 		"required":             []string{"query", "max_results"},
 		"additionalProperties": false,
 	}
 }
-
 
 func (t *SearxngTool) client() *http.Client {
 	if t.HTTPClient != nil {
@@ -92,15 +89,15 @@ func (t *SearxngTool) Handler() tool.ToolHandler {
 	return func(ctx context.Context, argumentsJSON string, handle handles.AgentHandle) (string, error) {
 		var args searxngArgs
 		if err := json.Unmarshal([]byte(argumentsJSON), &args); err != nil {
-			return "", fmt.Errorf("invalid arguments: %w", err)
+			return "", fmt.Errorf("web_search: invalid arguments: %w", err)
 		}
 		if strings.TrimSpace(args.Query) == "" {
-			return "", fmt.Errorf("query must not be empty")
+			return "", fmt.Errorf("web_search: query must not be empty")
 		}
 
 		base := t.baseURL
 		if base == "" {
-			return "", fmt.Errorf("no SearXNG base URL configured (set SearxngTool.BaseURL or SEARXNG_URL)")
+			return "", fmt.Errorf("web_search: no SearXNG base URL configured (set SearxngTool.BaseURL or SEARXNG_URL)")
 		}
 
 		limit := args.MaxResults
@@ -118,40 +115,47 @@ func (t *SearxngTool) Handler() tool.ToolHandler {
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 		if err != nil {
-			return "", fmt.Errorf("failed to build request: %w", err)
+			return "", fmt.Errorf("web_search: failed to build request: %w", err)
 		}
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "agent-tool/searxng")
 
 		body, err := doJSONRequest(ctx, t.client(), req, "searxng")
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("web_search: %w", err)
 		}
 
 		var parsed searxngResponse
 		if err := json.Unmarshal(body, &parsed); err != nil {
-			return "", fmt.Errorf("failed to parse searxng response: %w", err)
+			return "", fmt.Errorf("web_search: failed to parse searxng response: %w", err)
 		}
 
-		if len(parsed.Results) == 0 {
-			return fmt.Sprintf("No results found for query: %s", args.Query), nil
+		type result struct {
+			Title   string `json:"title"`
+			URL     string `json:"url"`
+			Content string `json:"content,omitempty"`
+			Engine  string `json:"engine,omitempty"`
+		}
+		out := struct {
+			Query   string   `json:"query"`
+			Results []result `json:"results"`
+		}{
+			Query:   args.Query,
+			Results: []result{},
 		}
 
-		var sb strings.Builder
-		sb.WriteString("Search results for \"");sb.WriteString(args.Query);sb.WriteString("\":\n\n")
 		for i, r := range parsed.Results {
 			if i >= limit {
 				break
 			}
-			sb.WriteString(strconv.Itoa(i + 1));sb.WriteString(". ");sb.WriteString(r.Title);sb.WriteString("\n")
-			sb.WriteString("   URL: ");sb.WriteString(r.URL);sb.WriteString("\n")
-			if r.Content != "" {
-				sb.WriteString("   ");sb.WriteString(r.Content);sb.WriteString("\n")
-			}
-			sb.WriteString("\n")
+			out.Results = append(out.Results, result{
+				Title:   r.Title,
+				URL:     r.URL,
+				Content: r.Content,
+				Engine:  r.Engine,
+			})
 		}
 
-		return sb.String(), nil
+		return marshalResult("web_search", out)
 	}
 }
-

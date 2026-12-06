@@ -125,9 +125,10 @@ func (FileDownloadTool) Handler() tool.ToolHandler {
 			total += written
 		}
 
-		return fmt.Sprintf(
-			"file_download succeeded: %d file(s) were streamed into the sandbox (%d bytes total).",
-			len(args.Files), total,
-		), nil
+		return marshalResult("file_download", map[string]any{
+			"status":      "ok",
+			"count":       len(args.Files),
+			"bytes_total": total,
+		})
 	}
 }

@@ -78,10 +78,27 @@ func truncateString(s string, n int) string {
 // 4000 in some boosted contexts); we stay safely under that.
 const discordMaxMessageLength = 1900
 
-// sendChunked sends msg to the given channel, splitting it into multiple
-// messages if it exceeds Discord's length limit.
-func SendChunked(s *discordgo.Session, channelID, msg string) error {
-	for _, chunk := range splitMessage(msg, discordMaxMessageLength) {
+// SendChunked sends msg to the given channel, splitting it into multiple
+// messages if it exceeds Discord's length limit. If files are provided, they
+// are attached to the final message.
+func SendChunked(s *discordgo.Session, channelID, msg string, files ...*discordgo.File) error {
+	chunks := splitMessage(msg, discordMaxMessageLength)
+	if len(chunks) == 0 {
+		chunks = []string{""}
+	}
+
+	for i, chunk := range chunks {
+		last := i == len(chunks)-1
+		if last && len(files) > 0 {
+			if _, err := s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+				Content: chunk,
+				Files:   files,
+			}); err != nil {
+				return fmt.Errorf("error while sending message to discord: %v", err)
+			}
+			continue
+		}
+
 		if chunk == "" {
 			continue
 		}

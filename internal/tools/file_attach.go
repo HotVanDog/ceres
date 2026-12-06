@@ -93,9 +93,9 @@ func (FileAttachTool) Handler() tool.ToolHandler {
 		// token, filename and size are already visible to the model through
 		// the user message that was just appended, so repeating them here
 		// would only duplicate data. The result just confirms the outcome.
-		return fmt.Sprintf(
-			"file_attach succeeded: %d file(s) were appended to the chat as a user message and are available to the user for download.",
-			len(files),
-		), nil
+		return marshalResult("file_attach", map[string]any{
+			"status": "ok",
+			"count":  len(files),
+		})
 	}
 }

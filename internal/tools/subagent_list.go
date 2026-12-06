@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/alex0esc/ceres/pkg/handles"
 	"github.com/alex0esc/ceres/pkg/tool"
@@ -22,7 +21,7 @@ func (SubagentListTool) Name() string {
 }
 
 func (SubagentListTool) Description() string {
-	return "List all available subagents with their names, descriptions, and current status. " +
+	return "List all available subagents (excluding the current agent) with their names, descriptions, and current status. " +
 		"Use this before calling subagent_call to see which subagents you can delegate work to."
 }
 
@@ -42,20 +41,27 @@ func (t SubagentListTool) Handler() tool.ToolHandler {
 			return "", fmt.Errorf("subagent_list: agent handle is nil")
 		}
 
-		subagents := getSubagents()
-		if len(subagents) == 0 {
-			return "No subagents available.", nil
+		type entry struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Status      string `json:"status"`
 		}
 
-		var sb strings.Builder
+		subagents := getSubagents()
+		out := make([]entry, 0, len(subagents))
 		for name, agnt := range subagents {
 			if agnt == handle {
 				continue
 			}
-			status := agnt.State().String()
-			fmt.Fprintf(&sb, "- %s: %s (status: %s)\n", name, agnt.Description(), status)
+			out = append(out, entry{
+				Name:        name,
+				Description: agnt.Description(),
+				Status:      agnt.State().String(),
+			})
 		}
 
-		return sb.String(), nil
+		return marshalResult("subagent_list", map[string]any{
+			"subagents": out,
+		})
 	}
 }

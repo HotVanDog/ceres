@@ -68,10 +68,16 @@ func (ExecuteCodeTool) Handler() tool.ToolHandler {
 		// No temp file is written to disk - python3 reads the script from stdin.
 		encoded := base64.StdEncoding.EncodeToString([]byte(args.Code))
 		runCmd := fmt.Sprintf("echo %s | base64 -d | python3 -", shellQuote(encoded))
+		wrappedCmd := fmt.Sprintf(
+			"timeout --kill-after=%.0fs %.3fs bash -c %s",
+			killAfterBuffer.Seconds(),
+			timeout.Seconds(),
+			shellQuote(runCmd),
+		)
 
 		execCtx, cancel := context.WithTimeout(ctx, timeout+2*killAfterBuffer)
 		defer cancel()
-		stdout, stderr, exitCode, err := runInContainer(execCtx, handle.SandboxContainer(), runCmd)
+		stdout, stderr, exitCode, err := runInContainer(execCtx, handle.SandboxContainer(), wrappedCmd)
 		if err != nil {
 			return "", fmt.Errorf("execute_code: failed to execute code in sandbox: %w", err)
 		}
