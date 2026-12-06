@@ -27,7 +27,7 @@ function accentOf(view) {
 // Returns an HTML string so the same icon can be used in the sidebar, header,
 // empty state and message rows.
 function resolveAgentIcon(iconSpec, name) {
-  const raw = String(iconSpec || "").trim();
+  let raw = String(iconSpec || "").trim();
   const monogram = escapeHtml(getMonogram(name));
   const monoHtml = `<span class="monogram">${monogram}</span>`;
 
