@@ -930,3 +930,28 @@ textarea:focus-visible, .sidebar-search input:focus-visible, .custom-icon-input:
   .viewer-split[data-mode="split"] { flex-direction: column; }
   .viewer-split[data-mode="split"] .viewer-pane-preview { border-left: none; border-top: 1px solid var(--border); }
 }
+
+/* ---- Send / Stop: one 42 x 42 tile, icon only ---- */
+.composer #send-btn {
+  position: relative; min-width: 42px; width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: var(--r-2); border: 1px solid transparent;
+  background: linear-gradient(180deg, #5A6899, #4B5782); color: #F2F1F3;
+  transition: background .18s, border-color .18s, transform .12s, opacity .18s;
+}
+.composer #send-btn:hover { background: linear-gradient(180deg, #6877A8, #576591); }
+.composer #send-btn:active { transform: scale(.95); }
+.composer #send-btn:disabled { opacity: 1; background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.08); color: var(--text-faint); cursor: default; }
+.composer #send-btn .send-face { transition: opacity .12s, visibility .12s, transform .12s; }
+.composer #send-btn .send-face svg { width: 20px; height: 20px; transition: transform .15s ease; }
+.composer #send-btn:not(:disabled):hover .send-face--send svg { transform: translateY(-2px); }
+.composer #send-btn.is-stop .send-face--send { transform: scale(.6); }
+.composer #send-btn .send-face--stop { transform: scale(1.15); }
+.composer #send-btn.is-stop .send-face--stop { transform: scale(1); }
+.stop-square { display: block; width: 9px; height: 9px; border-radius: 1px; background: var(--gold); }
+.composer #send-btn.is-stop { background: rgba(184,150,58,.14); border-color: rgba(184,150,58,.5); }
+.composer #send-btn.is-stop:hover { background: rgba(184,150,58,.22); border-color: rgba(184,150,58,.75); }
+.composer #send-btn.is-stop::after {
+  content: ""; position: absolute; inset: -1px; border-radius: var(--r-2); border: 1px solid rgba(184,150,58,.45); pointer-events: none;
+  animation: stopRing 1.6s ease-out infinite;
+}
+@keyframes stopRing { from { transform: scale(1); opacity: .55; } to { transform: scale(1.28); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .composer #send-btn.is-stop::after { animation: none; } }
