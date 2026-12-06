@@ -1518,3 +1518,5 @@ body.has-picker .app-shell::after { content: ""; position: fixed; inset: 0; z-in
 .empty-greeting { font-family: var(--font-serif); }
 @media (max-width: 1023px) { .empty-orbit { width: 280px; height: 280px; } .orbit-ring.ring-b { inset: 36px; } .orbit-nudge.nudge-b { inset: 36px; } .empty-disc { width: 140px; height: 140px; margin: -70px 0 0 -70px; } }
 @media (prefers-reduced-motion: reduce) { .orbit-track { animation: none; } .orbit-ring::before { display: none; } }
+
+.tool-details[data-state="stopped"] .tool-status { color: var(--text-muted); }

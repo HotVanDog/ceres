@@ -363,6 +363,17 @@ function setWorkingState(next) {
   sendButton.title = stopping ? "Stop agent (Esc)" : "";
   const composerEl = document.getElementById("composer");
   if (composerEl) composerEl.classList.toggle("is-busy", stopping);
+  // A tool call that never got its result (aborted, or replayed from history)
+  // must not keep running forever once the agent is idle.
+  if (!stopping) {
+    for (const d of document.querySelectorAll(".tool-details[data-state=\"running\"]")) {
+      d.dataset.state = "stopped";
+      const status = d.querySelector(".tool-status");
+      if (status) { status.textContent = "stopped"; status.classList.remove("running"); }
+      const label = d.querySelector(".tool-label");
+      if (label && label.firstChild && label.firstChild.nodeType === 3) label.firstChild.textContent = "called tool ";
+    }
+  }
   if (stopping) sendButton.setAttribute("aria-keyshortcuts", "Escape"); else sendButton.removeAttribute("aria-keyshortcuts");
 }
 
